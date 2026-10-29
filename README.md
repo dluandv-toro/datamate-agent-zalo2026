@@ -51,36 +51,77 @@ In compliance with **Technical Rule 2** (total parameters ≤ 15 billion across 
 
 ## 4. Local Development Setup
 
+We use [uv](https://docs.astral.sh/uv/) for fast dependency management and virtual environment configuration.
+
 ### Prerequisites
 
 - Python 3.10+
-- CUDA 12.8-compatible environment (e.g., PyTorch 2.x and vLLM)
-- Docker Engine
+- `uv` installed
 
-### Installation
+Install `uv` using one of the following commands:
 
-Create and activate a virtual environment:
+**Linux / WSL:**
 
 ```bash
-python3 -m venv venv
-source venv/bin/activate
+curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 
-Install project dependencies:
+**Windows (PowerShell):**
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+
+### Quickstart with `uv`
+
+**1. Create a virtual environment:**
 
 ```bash
-pip install -r requirements.txt
+uv venv .venv --python 3.10
+```
+
+**2. Activate the virtual environment:**
+
+Linux / macOS / WSL:
+
+```bash
+source .venv/bin/activate
+```
+
+Windows (PowerShell):
+
+```powershell
+.venv\Scripts\Activate.ps1
+```
+
+**3. Install dependencies:**
+
+```bash
+uv pip install -r requirements.txt
+```
+
+**4. Check and format code with Ruff:**
+
+```bash
+# Check for linting issues
+uvx ruff check .
+
+# Automatically fix fixable linting issues
+uvx ruff check --fix .
+
+# Format Python code
+uvx ruff format .
 ```
 
 ### Local Validation
 
-Run local evaluation on the training split against the ground-truth answers:
+Run the local evaluator to evaluate predictions against the training reference answers:
 
 ```bash
-python3 src/evaluator.py \
-    --gold data/training/answers.jsonl \
-    --pred result/submission.jsonl
+python local_evaluator.py
 ```
+
+Make sure the required datasets and prediction files are available at the paths expected by the evaluator before running it.
 
 ---
 
