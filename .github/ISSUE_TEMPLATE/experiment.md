@@ -1,11 +1,10 @@
 ---
-
-## name: "Experiment / Hypothesis"
-
+name: "Experiment / Hypothesis"
 about: Log technical ideas or new experiments for the pipeline
 title: "[EXP]: "
 labels: experiment
 assignees: ''
+---
 
 ### Hypothesis / Experiment Goal
 

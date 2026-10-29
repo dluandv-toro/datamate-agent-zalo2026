@@ -19,7 +19,7 @@
 
 ---
 
-## ✅ Mandatory Pre-Merge Checklist
+## Mandatory Pre-Merge Checklist
 
 * [ ] Code strictly complies with the **fully offline** execution rule (no external API calls).
 * [ ] Output format perfectly matches all data types in the Rulebook (number, percent, date, list, table, unanswerable, abstain).
