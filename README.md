@@ -33,6 +33,7 @@ In compliance with **Technical Rule 2** (total parameters ≤ 15 billion across 
 ```text
 .
 ├── data/                   # Mounted data directory (split-dependent)
+├── docs/                   # EDA reports and solution development notes
 ├── src/                    # Core source code
 │   ├── schema_extractor.py # Dynamic schema discovery across file types
 │   ├── sandbox.py          # Isolated code execution engine
