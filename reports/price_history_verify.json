@@ -1,0 +1,28 @@
+{
+  "biz_123": {
+    "history_rows": 109,
+    "products_with_history": 80,
+    "invalid_history": 0,
+    "duplicate_product_date": 0,
+    "increases": 29,
+    "decreases": 0,
+    "sale_lines": 62941,
+    "sale_without_effective_history": 0,
+    "sale_unparsed_unit": 0,
+    "sale_price_mismatch": 0,
+    "mismatch_examples": []
+  },
+  "biz_124": {
+    "history_rows": 114,
+    "products_with_history": 80,
+    "invalid_history": 0,
+    "duplicate_product_date": 0,
+    "increases": 34,
+    "decreases": 0,
+    "sale_lines": 95845,
+    "sale_without_effective_history": 0,
+    "sale_unparsed_unit": 0,
+    "sale_price_mismatch": 0,
+    "mismatch_examples": []
+  }
+}
