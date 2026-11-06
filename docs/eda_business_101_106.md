@@ -2,7 +2,7 @@
 
 **Phạm vi:** 23 file, 70 sheet/CSV, 21 loại sheet theo shop và 635 cặp QA. Nguồn: [notebook dữ liệu](../notebooks/01_eda_business_101_106.ipynb), [notebook QA](../notebooks/02_eda_questions_answers.ipynb), [questions](../train/questions.jsonl), [answers](../train/answers.jsonl), README trong từng thư mục shop.
 
-**Cách đọc:** schema bên dưới là RAW được cung cấp, sau khi chọn đúng header. Bảng chuẩn hóa được giữ riêng trong notebook. “Đã kiểm chứng” chỉ áp dụng cho case cụ thể; nhãn từ khóa là gợi ý; hướng fine-tune là đề xuất thử nghiệm.
+**Cách đọc.** Schema bên dưới mô tả dữ liệu raw sau khi xác định header. Các số liệu sau chuẩn hóa và các case kiểm chứng trong báo cáo là kết quả lịch sử. Notebook dữ liệu hiện tập trung vào EDA raw. Nhãn từ khóa là gợi ý và các hướng fine-tune là đề xuất thử nghiệm.
 
 ## 1. Schema nguồn
 
@@ -280,12 +280,32 @@ Kiểu `str`/`int`/`datetime` mô tả ô nguồn trước chuẩn hóa, không 
 | biz_102 / quy đổi | Coca Cola 330ml: lốc = 6 lon, thùng = 24 lon. `T01_2025`, hàng 370 bán 1 lốc/60.000. | Join riêng tên tạo hai dòng, có thể cộng 60.000 thành 120.000. | Join sản phẩm + đơn vị, kiểm tra nhiều–một; chỉ quy đổi khi phép tính cần. |
 | biz_103 / bán hàng | Header hàng 3; `04.2025`, hàng 4–6 thuộc ORD000001, nhưng hàng 5–6 trống bốn trường cấp đơn. | Xóa dòng thiếu mã làm mất bánh/sữa; tổng đơn 371.000 chỉ còn 156.000. | Fill mã/ngày/khách/trạng thái trong cùng block và sheet; giữ riêng số lượng/giá từng dòng. |
 | biz_104 / subtotal | 428 tổng ngày và 15 tổng tháng, mỗi cấp đều bằng 2.780.581.000 của 62.451 dòng hàng; từng kỳ đều khớp. | Cộng cả 443 subtotal = 5.561.162.000, tính cùng khoản hai lần. | Tách subtotal khỏi dòng hàng; dùng để đối chiếu cùng kỳ. Các tổng này chưa lọc trạng thái. |
-| biz_105 / sổ bán | Header hàng 2; 40 footer, 2.222 bản sao giống hệt; ngày trộn serial/chuỗi, tiền có k/tr/đ. | Cộng footer, bản sao hoặc parse sai tiền/ngày. | Tách footer; chuẩn hóa; bỏ bản sao giống hệt ở bản phân tích có đối chiếu train. |
+| biz_105 / sổ bán | Header hàng 2, 40 dòng cuối sheet và 2.222 dòng trùng nguyên bản dư trong các dòng có mã đơn. Ngày trộn serial/chuỗi, tiền có k/tr/đ. | Cộng cả dòng tổng hoặc ghi chú, đếm lặp giao dịch hoặc đọc sai tiền/ngày. | Phân loại dòng cuối sheet. Rà các dòng trùng theo ngữ cảnh đơn trước khi loại bản sao đã xác nhận. |
 | biz_105 / đơn vị biểu diễn tiền | `25.000đ` và `25k` cùng là 25.000 đồng. Ở dòng cộng/footer có `398,8604tr` = 398.860.400 đồng, `409tr663` = 409.663.000 đồng. | Xóa ký tự chữ trước khi xác định đơn vị có thể làm sai hệ số nghìn/triệu; dấu phẩy trong `398,8604tr` là dấu thập phân. | Nhận diện dạng tiền rồi quy về **đồng**: `k × 1.000`, `tr × 1.000.000`; xử lý riêng dạng `409tr663`. Giữ giá trị RAW; tách footer khỏi giao dịch trước khi tổng hợp. |
 | biz_105 / trả hàng và giá | Trả hàng có dòng âm, cùng mã đơn khác ngày; BangGia lưu các ngày hiệu lực. | Mất sự kiện trả khi dedup theo mã đơn; dùng giá hiện tại cho quá khứ. | Giữ sự kiện và dấu; tra giá hiệu lực không sau ngày hỏi. Case doanh thu khớp khi chỉ cộng completed sau dedup. |
 | biz_106 / chi tiết và sổ quỹ | 3.230 bản sao dư theo (mã đơn, STT), không xung đột; 744 đơn thu nhiều lần. | Nhân tiền khi nối mặt hàng × lần thu. | Kiểm tra khóa/xung đột; dedup có căn cứ; tổng hợp lần thu về cấp đơn theo cutoff trước join. |
 | biz_106 / các cột tiền | 05/2025: tiền hàng 271.866.000 khớp case train; số phải trả 277.641.000. | Dùng tiền hàng, số phải trả và đã thu thay thế lẫn nhau. | Chọn chỉ tiêu theo câu hỏi; giá vốn chi tiết theo một đơn vị bán. Nguyên nhân chênh tiền chưa chốt. |
 | biz_105–106 / tồn kho | Chỉ có tồn cuối kỳ; biz_106 không có nguồn lô/hạn dùng. | Dùng snapshot cho ngày bất kỳ hoặc suy ra hàng hết hạn. | Kiểm tra thời điểm và đủ biến động trước khi tính lại tồn; thiếu nguồn thì không suy đoán. |
+
+### Kiểm tra dòng trùng
+
+Kiểm tra toàn bộ cột gốc trong từng nhóm schema, gồm các sheet và phần file cùng nhóm. **Dòng thuộc nhóm trùng** đếm tất cả dòng có bản giống hệt. **Dòng trùng dư** đếm số dòng vượt quá một dòng đại diện cho mỗi nhóm. Chỉ 3 trong 21 nhóm schema có dòng trùng nguyên bản là chi tiết bán hàng biz_103, sổ bán biz_105 và chi tiết hóa đơn biz_106. Bảng kiểm tra đầy đủ nằm trong [notebook EDA](../notebooks/01_eda_business_101_106.ipynb#chat-luong-raw).
+
+- **biz_101 và biz_102:** Báo cáo bán hàng không có dòng trùng nguyên bản. Mã đơn lặp vì một đơn có thể có nhiều dòng hàng. Giữ các dòng hàng và đếm mã duy nhất khi câu hỏi hỏi số đơn.
+- **biz_103:** Có 23.111 dòng trùng dư khi so nguyên ô raw. Vì các dòng sau dòng đầu thiếu ngữ cảnh cấp đơn, mặt hàng giống nhau từ các đơn khác nhau có thể trông y hệt. Giữ các dòng hàng, khôi phục ngữ cảnh trong từng nhóm và sheet rồi mới rà trùng trong phạm vi từng đơn.
+- **biz_104:** 443 dòng tổng ngày/tháng thuộc cấp tổng hợp. Giữ riêng để đối chiếu và loại khỏi phép cộng ở cấp dòng hàng.
+- **biz_105:** Có 2.243 dòng trùng nguyên bản dư trong sổ bán, trong đó 2.222 dòng có mã hóa đơn. Sổ bán thiếu mã dòng, nên chỉ từ nội dung trùng chưa thể xác định chắc các dòng phát sinh do ghi lặp hay do các giao dịch giống nhau. Kiểm tra thời điểm, mã đơn, vị trí nguồn và đối chiếu tổng trước khi loại bản sao đã xác nhận. Giữ các sự kiện bán/trả hợp lệ.
+- **biz_106:** Có 3.230 dòng dư theo khóa chi tiết `(Mã hóa đơn, STT)` ngay trong từng sheet, 0 dòng dư giữa các sheet và 0 khóa lặp có nội dung xung đột. Có thể giữ một bản cho mỗi khóa khi toàn bộ nội dung giống nhau. Trường hợp khóa lặp mà nội dung khác nhau cần rà nguồn. Sổ quỹ dùng `Mã phiếu` và 744 hóa đơn có nhiều lần thu, nên giữ các phiếu riêng và tổng hợp về cấp đơn trước khi nối.
+
+### Ý nghĩa của ô trống
+
+- **biz_103:** Cùng 27.401 trên 45.534 dòng (60,2%) trống bốn trường cấp đơn là mã đơn, ngày đặt, trạng thái và khách hàng. Tên sản phẩm, số lượng, giá, thành tiền và đơn vị đều có dữ liệu. Ở sheet `04.2025`, hàng 4–6 thuộc cùng đơn, còn hàng 5–6 lấy ngữ cảnh từ hàng 4. Nếu bỏ các dòng trống mã, tổng đơn giảm từ 371.000 ₫ xuống 156.000 ₫.
+- **biz_104:** 443 dòng thiếu tên sản phẩm và các trường cấp mặt hàng là các dòng tổng ngày/tháng. Dùng nhãn dòng để phân loại và giữ chúng làm số đối chiếu.
+- **biz_105:** Sổ bán có 40 dòng cuối sheet trống mã đơn, gồm dòng tổng và ghi chú. Trong `BangGia`, 50 ô `Giá cũ` trống vì mỗi mặt hàng có một giá đầu kỳ theo README. Sổ nhập có 1.323 ô trống ở `Ghi chu`, một trường bổ sung.
+- **biz_106:** Cả 31.660 hóa đơn (40,2%) trống `Mã KH` đều ghi `Khách lẻ`. Giữ các hóa đơn này khi tính số đơn và doanh thu. Khi phân tích theo khách, để khách lẻ thành nhóm riêng vì nguồn thiếu mã để phân biệt từng người. Các trường như email, tên công ty, mô tả sản phẩm hoặc ghi chú trống toàn bộ trong những bảng tương ứng, nên độ phủ thuộc tính phụ thuộc vào trường câu hỏi cần dùng.
+- **QA và lịch:** Cả 24 giá trị `answer` trống đều có nhãn `unanswerable`. Ô `holiday` trống nghĩa là nguồn lịch không ghi nhãn ngày lễ cho ngày đó.
+
+Notebook giữ nguyên các dòng trùng và ô trống trong dữ liệu raw. Các bước điền ngữ cảnh hoặc chọn bản đại diện ở trên áp dụng khi cần tính trên bản xử lý.
 
 ### QA: độ phủ và yêu cầu đối với agent
 
