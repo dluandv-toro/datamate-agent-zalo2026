@@ -1,6 +1,6 @@
 # EDA biz_101–biz_106: schema, lưu ý và hướng phát triển agent
 
-**Phạm vi:** 23 file, 70 sheet/CSV, 21 loại sheet theo shop và 635 cặp QA. Nguồn: [notebook dữ liệu](../notebooks/01_eda_business_101_106.ipynb), [notebook QA](../notebooks/02_eda_questions_answers.ipynb), [questions](../train/questions.jsonl), [answers](../train/answers.jsonl), README trong từng thư mục shop.
+**Phạm vi:** 23 file, 70 sheet/CSV, 21 loại sheet theo shop và 635 cặp QA. Nguồn: [notebook dữ liệu](../notebooks/01_eda_business_101_106.ipynb), [notebook QA](../notebooks/02_eda_questions_answers.ipynb), cùng bộ dữ liệu đầu vào `train/questions.jsonl`, `train/answers.jsonl` và README của từng shop (các file dữ liệu này không được commit trong repository).
 
 **Cách đọc.** Schema bên dưới mô tả dữ liệu raw sau khi xác định header. Các số liệu sau chuẩn hóa và các case kiểm chứng trong báo cáo là kết quả lịch sử. Notebook dữ liệu hiện tập trung vào EDA raw. Nhãn từ khóa là gợi ý và các hướng fine-tune là đề xuất thử nghiệm.
 
