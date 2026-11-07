@@ -349,14 +349,3 @@ Có hai cặp trùng câu chữ sau chuẩn hóa nhưng khác as_of_date. Ví d�
 **Chuẩn bị dữ liệu huấn luyện:** QA tham chiếu hiện tại chưa cung cấp trace công cụ đáng tin cậy. Cần tạo ví dụ gồm câu hỏi + business/schema/quy ước + as_of_date → thao tác/code/gọi công cụ → kết quả thực thi → đáp án; chạy kiểm tra trước khi đưa vào train. Đáp án/alias tham chiếu chỉ dùng làm target hoặc kiểm tra, không đưa vào input inference. Chưa dùng case công nợ còn lệch làm ví dụ thực thi đã xác nhận đúng.
 
 **Thứ tự thử nghiệm:** đo baseline → chia lỗi theo nhóm EDA → chọn hành vi cần cải thiện → thử fine-tune → so lại trên tập giữ riêng. Trước đó ưu tiên sửa lỗi đọc dữ liệu/công cụ đã biết; EDA chưa chứng minh fine-tune sẽ cải thiện điểm.
-
-## 4. Kiểm chứng và việc còn mở
-
-| Hạng mục | Trạng thái / bước tiếp theo |
-| --- | --- |
-| 16 case đã có | Notebook dữ liệu mục 9: 12 câu có đáp án (11 khớp, 1 chưa giải thích) và 4 case thiếu thông tin có bằng chứng. Chỉ là smoke test đã đọc nhãn. |
-| Công nợ biz_106 — `q_073aee886aef` | Tính thử **2.591.506**, tham chiếu **1.877.506**, lệch **714.000 đồng**. Chưa xác định nguyên nhân; cần truy vết theo thời điểm, trạng thái và các lần thu. |
-| Quy ước nghiệp vụ | Chốt ca/tuần/Tết, phạm vi sản phẩm để đếm hàng không bán, tie và giá tại ngày không có giao dịch. |
-| Luật chấm | Xác minh tolerance, rounding, alias, thứ tự và contract unanswerable/abstain; repo chưa có evaluator chính thức. |
-| Đánh giá agent/fine-tune | Tách theo business; kiểm tra trùng mẫu câu hỏi giữa train/validation. Không dùng 16 case đã đọc nhãn làm thước đo tổng quát hóa. |
-| Độ phủ | Notebook QA chạy được bộ lọc 3.000 câu; output và bằng chứng report vẫn giới hạn sáu shop. Chưa tính lại toàn bộ 611 đáp án. |
