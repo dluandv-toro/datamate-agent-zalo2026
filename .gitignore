@@ -12,6 +12,7 @@ ENV/
 
 # Data & Output
 data/
+train/
 result/
 *.jsonl
 *.sqlite
