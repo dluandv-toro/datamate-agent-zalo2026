@@ -34,6 +34,7 @@ In compliance with **Technical Rule 2** (total parameters ≤ 15 billion across 
 .
 ├── data/                   # Mounted data directory (split-dependent)
 ├── docs/                   # EDA reports and solution development notes
+├── notebooks/              # EDA notebooks, named to match the reports
 ├── src/                    # Core source code
 │   ├── schema_extractor.py # Dynamic schema discovery across file types
 │   ├── sandbox.py          # Isolated code execution engine
@@ -47,6 +48,15 @@ In compliance with **Technical Rule 2** (total parameters ≤ 15 billion across 
 ├── predict.sh              # Standard competition entry point
 └── requirements.txt        # Python dependency manifest
 ```
+
+### EDA notebooks and reports
+
+Use lowercase `snake_case` names without sequence prefixes. Each business range shares the same stem: `notebooks/eda_business_<start>_<end>.ipynb` and `docs/eda_business_<start>_<end>.md`. Question–answer notebooks use `eda_questions_answers_<start>_<end>.ipynb`.
+
+- Businesses 101–106: [notebook](notebooks/eda_business_101_106.ipynb), [report](docs/eda_business_101_106.md), [question–answer notebook](notebooks/eda_questions_answers_101_106.ipynb).
+- Businesses 107–112: [notebook](notebooks/eda_business_107_112.ipynb), [report](docs/eda_business_107_112.md).
+- Businesses 113–118: [notebook](notebooks/eda_business_113_118.ipynb), [report](docs/eda_business_113_118.md).
+- Businesses 125–130: [notebook](notebooks/eda_business_125_130.ipynb), [report](docs/eda_business_125_130.md).
 
 ---
 

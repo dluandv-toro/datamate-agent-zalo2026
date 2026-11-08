@@ -1,6 +1,6 @@
 # EDA biz_101–biz_106: schema, lưu ý và hướng phát triển agent
 
-**Phạm vi:** 23 file, 70 sheet/CSV, 21 loại sheet theo shop và 635 cặp QA. Nguồn: [notebook dữ liệu](../notebooks/01_eda_business_101_106.ipynb), [notebook QA](../notebooks/02_eda_questions_answers.ipynb), cùng bộ dữ liệu đầu vào `train/questions.jsonl`, `train/answers.jsonl` và README của từng shop (các file dữ liệu này không được commit trong repository).
+**Phạm vi:** 23 file, 70 sheet/CSV, 21 loại sheet theo shop và 635 cặp QA. Nguồn: [notebook dữ liệu](../notebooks/eda_business_101_106.ipynb), [notebook QA](../notebooks/eda_questions_answers_101_106.ipynb), cùng bộ dữ liệu đầu vào `train/questions.jsonl`, `train/answers.jsonl` và README của từng shop (các file dữ liệu này không được commit trong repository).
 
 **Cách đọc.** Schema bên dưới mô tả dữ liệu raw sau khi xác định header. Các số liệu sau chuẩn hóa và các case kiểm chứng trong báo cáo là kết quả lịch sử. Notebook dữ liệu hiện tập trung vào EDA raw. Nhãn từ khóa là gợi ý và các hướng fine-tune là đề xuất thử nghiệm.
 
@@ -289,7 +289,7 @@ Kiểu `str`/`int`/`datetime` mô tả ô nguồn trước chuẩn hóa, không 
 
 ### Kiểm tra dòng trùng
 
-Kiểm tra toàn bộ cột gốc trong từng nhóm schema, gồm các sheet và phần file cùng nhóm. **Dòng thuộc nhóm trùng** đếm tất cả dòng có bản giống hệt. **Dòng trùng dư** đếm số dòng vượt quá một dòng đại diện cho mỗi nhóm. Chỉ 3 trong 21 nhóm schema có dòng trùng nguyên bản là chi tiết bán hàng biz_103, sổ bán biz_105 và chi tiết hóa đơn biz_106. Bảng kiểm tra đầy đủ nằm trong [notebook EDA](../notebooks/01_eda_business_101_106.ipynb#chat-luong-raw).
+Kiểm tra toàn bộ cột gốc trong từng nhóm schema, gồm các sheet và phần file cùng nhóm. **Dòng thuộc nhóm trùng** đếm tất cả dòng có bản giống hệt. **Dòng trùng dư** đếm số dòng vượt quá một dòng đại diện cho mỗi nhóm. Chỉ 3 trong 21 nhóm schema có dòng trùng nguyên bản là chi tiết bán hàng biz_103, sổ bán biz_105 và chi tiết hóa đơn biz_106. Bảng kiểm tra đầy đủ nằm trong [notebook EDA](../notebooks/eda_business_101_106.ipynb#chat-luong-raw).
 
 - **biz_101 và biz_102:** Báo cáo bán hàng không có dòng trùng nguyên bản. Mã đơn lặp vì một đơn có thể có nhiều dòng hàng. Giữ các dòng hàng và đếm mã duy nhất khi câu hỏi hỏi số đơn.
 - **biz_103:** Có 23.111 dòng trùng dư khi so nguyên ô raw. Vì các dòng sau dòng đầu thiếu ngữ cảnh cấp đơn, mặt hàng giống nhau từ các đơn khác nhau có thể trông y hệt. Giữ các dòng hàng, khôi phục ngữ cảnh trong từng nhóm và sheet rồi mới rà trùng trong phạm vi từng đơn.
