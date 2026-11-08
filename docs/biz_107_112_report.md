@@ -27,10 +27,12 @@ Double Count    Serial / Text   Comma / Decimals  Header dòng 4     Mojibake CP
 
 ### 1.1. `biz_107` — Tiệm tạp hóa ghi sổ Excel
 * **Tệp dữ liệu:** Duy nhất 1 file `SoBanHang.xlsx` (1 sheet `Sheet1`, 43,605 dòng).
-* **Bẫy dòng "Tổng ngày" gây nhân đôi doanh thu (526 dòng):**
-  * Cứ hết mỗi ngày, bảng lại chèn 1 dòng subtotal có `Nội dung = "Tổng ngày dd/mm"`, với `Tổng tiền` ghi nhận tổng doanh thu của ngày hôm đó.
-  * Các cột `ngay_ban`, `Trạng thái xử lý`, `Số lượng`, `don_gia`, `Đơn vị (tính)` ở dòng này đều là `NaN`.
-  * **Hậu quả:** Nếu gọi `sum(Tổng tiền)` trực tiếp trên bảng, kết quả doanh thu sẽ **bị nhân đôi (sai số 100%)**.
+* **Bẫy dòng Subtotal kép (Ngày & Tháng) gây nhân 3 lần doanh thu (526 dòng):**
+  * Gồm **509 dòng** `Nội dung = "Tổng ngày dd/mm"` và **17 dòng** `Nội dung = "TỔNG THÁNG X"`.
+  * Các cột `ngay_ban`, `Trạng thái xử lý`, `Số lượng`, `don_gia`, `Đơn vị (tính)` ở cả 526 dòng này đều là `NaN`.
+  * **Hậu quả:** Doanh thu thực của từng món bán lẻ là ~2.51 tỷ VNĐ. Tổng 509 dòng Ngày là ~2.51 tỷ, tổng 17 dòng Tháng là ~2.51 tỷ. Nếu gọi `sum(Tổng tiền)` trực tiếp trên bảng, kết quả doanh thu ra 7.53 tỷ (**bị nhân ba lần, sai số 200%**). Nếu chỉ lọc dòng "Tổng ngày" mà quên 17 dòng "TỔNG THÁNG" thì doanh thu vẫn bị nhân đôi (5.02 tỷ)!
+* **Bẫy trạng thái đơn hàng (`Không giao được` vs `Đã hoàn thành`):**
+  * Cột `Trạng thái xử lý` có 1,163 dòng mang trạng thái `'Không giao được'` (trị giá 73,005,300 VNĐ). Theo **Rulebook §1**, trạng thái này tương đương đơn huỷ/thất bại và bắt buộc phải loại bỏ khỏi doanh thu (chỉ tính `'Đã hoàn thành'` và `'đang gửi'`). Các dòng Subtotal gốc trong Excel đã cộng gộp cả `'Không giao được'` và `'trả hàng'`.
 * **Ngày tháng dạng số thực Excel Serial (`45717.0`):**
   * Cột `ngay_ban` lưu giá trị float số ngày tính từ mốc `1899-12-30`. Nếu dùng parser chuẩn sẽ biến thành mili-giây (năm 1970) hoặc gây lỗi crash.
 * **Cột `Số lượng` lai tạp giữa số và chuỗi có đơn vị:**
@@ -74,17 +76,17 @@ Double Count    Serial / Text   Comma / Decimals  Header dòng 4     Mojibake CP
   * Dạng số serial Excel dạng chuỗi: `'45658'`.
   * Dạng chuẩn: `'01/01/2025'`.
   * Các hàm `pd.to_datetime` mặc định sẽ chuyển các dòng tiếng Việt thành `NaT` (Not a Time), làm mất mốc thời gian của hàng chục nghìn đơn.
-* **Trạng thái đơn hàng dùng tiếng Anh:**
-  * `completed` (64,835 đơn), `cancelled` (1,328 đơn), `returned` (275 đơn), `shipping` (31 đơn). Cần ánh xạ về enum tiếng Việt chuẩn.
+* **Trạng thái đơn hàng dùng tiếng Anh (nằm ở cột `Xử lý`):**
+  * `completed` (64,835 đơn), `cancelled` (1,328 đơn), `returned` (275 đơn), `shipping` (31 đơn). Cần ánh xạ về enum tiếng Việt chuẩn. Theo Rulebook §1, đơn `shipping` vẫn tính vào doanh thu.
 * **Tên cột lệch chuẩn dễ gây hiểu nhầm:**
-  * Trong `khach_hang.csv`: Tên khách hàng lại nằm ở cột có tiêu đề là `Khách lẻ/sỉ`!
+  * Trong `khach_hang.csv`: Tên khách hàng lại nằm ở cột có tiêu đề là `Khách lẻ/sỉ` và có dạng `'Tên - SĐT'` (ví dụ: `'Dương Hùng Trung - 0328 548 455'`).
   * Trong `san_pham.csv`: Tên món nằm ở cột `Sản phẩm`, mã là `SKU`.
   * Trong `chi_tiet_don.csv`: Mã đơn là `Ma don`, thành tiền sau giảm là `T.Tiền`.
 
 ### 1.6. `biz_112` — Quán Cà Phê: Lỗi Mã Hóa File (Mojibake), Header Dòng 4, 16 Monthly Sheets
-* **Tệp dữ liệu:** `Danh s├ích h├áng h├│a.xlsx`, `So_chi_tiet_ban_hang_1.xlsx`, `So_chi_tiet_ban_hang_2026.xlsx`.
+* **Tệp dữ liệu:** `Danh sách hàng hóa.xlsx` (trên Windows có thể bị Mojibake thành `Danh s├ích h├áng h├│a.xlsx`), `So_chi_tiet_ban_hang_1.xlsx`, `So_chi_tiet_ban_hang_2026.xlsx`.
 * **Lỗi mã hóa tên file khi giải nén ZIP (Mojibake CP437):**
-  * File danh mục hàng hóa bị decode sai thành `'Danh s├ích h├áng h├│a.xlsx'`. Code gọi theo tên README sẽ gặp lỗi `FileNotFoundError`.
+  * Trên môi trường Windows / OneDrive, file danh mục có thể bị decode sai thành `'Danh s├ích h├áng h├│a.xlsx'` (trên Linux/Docker của BTC là UTF-8 chuẩn). Pipeline hỗ trợ fallback decode ngược CP437 $\rightarrow$ UTF-8 để chạy mượt mà trên mọi môi trường.
 * **Header thụt lùi xuống dòng 4 (Row index 3):**
   * Cả 2 file sổ chi tiết bán hàng có 3 dòng đầu là tên sổ và metadata báo cáo. Dòng thứ 4 mới là tên cột. Nếu đọc với `header=0` mặc định thì toàn bộ schema bị phá vỡ.
 * **Phân mảnh dữ liệu thành 16 sheet theo từng tháng:**
@@ -104,9 +106,9 @@ Double Count    Serial / Text   Comma / Decimals  Header dòng 4     Mojibake CP
 
 ### 2.1. Đã Làm: Bộ Làm Sạch Dữ Liệu Tất Định 
 1. **Bộ lọc bẫy Subtotal tự động:**
-   * Lọc bỏ mọi dòng có `Nội dung`, `Tên hàng`, `Bên mua` bắt đầu bằng cụm từ: `"Tổng ngày"`, `"Cộng ngày"`, `"Tổng cộng"`.
-   * Lọc bỏ các dòng có mã đơn (`Mã bill`, `Mã hóa đơn`) là `NaN` nhưng cột tiền lại có giá trị.
-   * **Kết quả:** Đã loại bỏ chính xác **526 dòng bẫy ở biz_107** và **429 dòng bẫy ở biz_110**, bảo vệ doanh thu không bị nhân đôi.
+   * Lọc bỏ mọi dòng có `Nội dung`, `Tên hàng`, `Bên mua` chứa cụm từ: `"Tổng ngày"`, `"TỔNG THÁNG"`, `"Cộng ngày"`, `"Tổng cộng"`.
+   * Lọc bỏ các dòng có mã đơn (`Mã bill`, `Mã hóa đơn`) hoặc ngày (`ngay_ban`) là `NaN` nhưng cột tiền lại có giá trị.
+   * **Kết quả:** Đã loại bỏ chính xác **526 dòng bẫy ở biz_107** (gồm 509 dòng Ngày + 17 dòng Tháng) và **429 dòng bẫy ở biz_110**, bảo vệ doanh thu không bị nhân ba lần (biz_107) và nhân đôi (biz_110).
 2. **Parser ngày tháng đa tầng (`parse_datetime`):**
    * Nhận diện và chuyển đổi số thực Serial Excel: $\text{Date} = \text{Datetime}(1899, 12, 30) + \text{Timedelta}(\text{serial\_val})$.
    * Nhận diện định dạng text tiếng Việt bằng Regex: `r'^(\d{1,2})\s*(?:thg|tháng)\s*(\d{1,2})\s*(?:năm\s*)?(\d{4})'`.
@@ -119,11 +121,11 @@ Double Count    Serial / Text   Comma / Decimals  Header dòng 4     Mojibake CP
 4. **Chuẩn hóa Enum trạng thái (`normalize_status`):**
    * Ánh xạ toàn bộ từ đồng nghĩa, tiếng Anh, tiếng địa phương về 4 trạng thái chuẩn:
      * `'hoàn thành'`, `'xong'`, `'completed'`, `'thành công'`, `'đã giao'` $\rightarrow$ `'hoàn thành'`
-     * `'huỷ'`, `'hủy'`, `'cancelled'`, `'khách hủy'` $\rightarrow$ `'huỷ'`
+     * `'huỷ'`, `'hủy'`, `'cancelled'`, `'khách hủy'`, `'không giao được'` $\rightarrow$ `'huỷ'`
      * `'trả hàng'`, `'returned'`, `'hoàn trả'`, `'đã trả hàng'` $\rightarrow$ `'trả hàng'`
-     * `'đang giao'`, `'shipping'`, `'chờ giao'`, `'đang gửi'` $\rightarrow$ `'đang giao'`
+     * `'đang giao'`, `'shipping'`, `'chờ giao'`, `'đang gửi'` $\rightarrow$ `'đang giao'` (Rulebook §1 quy định đơn đang giao vẫn tính vào doanh thu)
 5. **Chuẩn hóa tên khách hàng:**
-   * Bóc tách số điện thoại trong ngoặc: `'Hồ Minh Dương (0933201672)'` $\rightarrow$ Tên sạch: `'Hồ Minh Dương'`, SĐT: `'0933201672'`.
+   * Bóc tách số điện thoại kèm theo tên: hỗ trợ cả dạng ngoặc đơn `'Hồ Minh Dương (0933201672)'` (biz_108) và dạng gạch ngang `'Dương Hùng Trung - 0328 548 455'` (biz_111) $\rightarrow$ Tách riêng Tên sạch và SĐT.
 
 ### 2.2. Đã Làm: Trình Nạp File Thông Minh (`file_loader.py`)
 1. **Dò Header tự động (`detect_header_row_in_sheet`):**
