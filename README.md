@@ -60,6 +60,7 @@ This repository contains the technical solution for the **DataMate track of Zalo
 │   └── test_exec.py               # Tests for voting and abstention logic
 ├── data/                           # Input datasets (not included in the repository)
 ├── runs/                           # Generated predictions and inference outputs
+├── .dockerignore
 ├── .gitignore
 ├── .python-version                # Python version configuration
 ├── pyproject.toml                 # Project metadata and dependencies
@@ -68,6 +69,15 @@ This repository contains the technical solution for the **DataMate track of Zalo
 ├── Dockerfile                     # Docker configuration for Private Test evaluation
 └── README.md
 ```
+
+### EDA notebooks and reports
+
+Use lowercase `snake_case` names without sequence prefixes. Each business range shares the same stem: `notebooks/eda_business_<start>_<end>.ipynb` and `docs/eda_business_<start>_<end>.md`. Question–answer notebooks use `eda_questions_answers_<start>_<end>.ipynb`.
+
+- Businesses 101–106: [notebook](notebooks/eda_business_101_106.ipynb), [report](docs/eda_business_101_106.md), [question–answer notebook](notebooks/eda_questions_answers_101_106.ipynb).
+- Businesses 107–112: [notebook](notebooks/eda_business_107_112.ipynb), [report](docs/eda_business_107_112.md).
+- Businesses 113–118: [notebook](notebooks/eda_business_113_118.ipynb), [report](docs/eda_business_113_118.md).
+- Businesses 125–130: [notebook](notebooks/eda_business_125_130.ipynb), [report](docs/eda_business_125_130.md).
 
 ---
 
