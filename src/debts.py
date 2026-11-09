@@ -4,6 +4,7 @@ The model reads one shop's README + SCHEMA + RULEBOOK and maps its raw tables to
 orders that can carry a debt, and payments. Generic SQL derives the debt of every order at any day
 via DuckDB macros debt_at(date), debt_new(start, end), and debt_repaid(start, end).
 """
+
 import re
 import threading
 
@@ -34,13 +35,21 @@ CUSTOMER = "coalesce(customer_id, nullif(regexp_replace(replace(strip_accents(lo
 
 def parse(text):
     text = text.split("</think>")[-1]
-    blocks = [s.strip().rstrip(";") for s in re.findall(r"```(?:sql)?\s*(.*?)```", text, re.S)]
+    blocks = [
+        s.strip().rstrip(";")
+        for s in re.findall(r"```(?:sql)?\s*(.*?)```", text, re.DOTALL)
+    ]
     if not blocks and re.fullmatch(r"\W*NONE\W*", text.strip()):
         return None
     if len(blocks) != 2:
-        raise ValueError(f"need exactly two ```sql``` blocks, orders then payments; got {len(blocks)}")
+        raise ValueError(
+            f"need exactly two ```sql``` blocks, orders then payments; got {len(blocks)}"
+        )
     for s in blocks:
-        if not re.match(r"(?is)\s*(with|select)\b", s) or re.search(r"(?i)\b(insert|update|delete|create|drop|alter|copy|attach|install|load|pragma)\b", s):
+        if not re.match(r"(?is)\s*(with|select)\b", s) or re.search(
+            r"(?i)\b(insert|update|delete|create|drop|alter|copy|attach|install|load|pragma)\b",
+            s,
+        ):
             raise ValueError("each block needs one read-only SELECT")
     return tuple(blocks)
 
@@ -52,20 +61,34 @@ def build(db, sqls, prefix="v_debt_"):
         coalesce(CAST(is_cancelled AS BOOLEAN), false) AS is_cancelled, coalesce(CAST(no_debt AS BOOLEAN), false) AS no_debt, coalesce(CAST(is_credit AS BOOLEAN), false) AS is_credit FROM src""")
     db.execute(f"""CREATE OR REPLACE TABLE {prefix}pay_raw AS WITH src AS ({p}) SELECT CAST(order_id AS VARCHAR) AS order_id, CAST(pay_date AS DATE) AS pay_date, CAST(amount AS DOUBLE) AS amount
         FROM src WHERE amount IS NOT NULL AND amount <> 0""")
-    n, ids, dated, bad_total = db.execute(f"SELECT count(*), count(DISTINCT order_id), avg(CAST(order_date IS NOT NULL AS INT)), count(*) FILTER (WHERE total_due IS NULL OR total_due < 0) FROM {prefix}orders_raw").fetchone()
+    n, ids, dated, bad_total = db.execute(
+        f"SELECT count(*), count(DISTINCT order_id), avg(CAST(order_date IS NOT NULL AS INT)), count(*) FILTER (WHERE total_due IS NULL OR total_due < 0) FROM {prefix}orders_raw"
+    ).fetchone()
     if not n or dated < 0.95:
-        raise ValueError(f"unusable orders SELECT: rows={n}, share of rows with order_date={dated or 0:.2f}")
+        raise ValueError(
+            f"unusable orders SELECT: rows={n}, share of rows with order_date={dated or 0:.2f}"
+        )
     if n - ids > 0.01 * n:
-        raise ValueError(f"order_id is not unique: {n} rows for {ids} ids; the first SELECT needs one row per order")
+        raise ValueError(
+            f"order_id is not unique: {n} rows for {ids} ids; the first SELECT needs one row per order"
+        )
     if bad_total > 0.01 * n:
         raise ValueError(f"total_due is NULL or negative on {bad_total} of {n} orders")
-    np, orphan, neg = db.execute(f"""SELECT count(*), count(*) FILTER (WHERE order_id NOT IN (SELECT order_id FROM {prefix}orders_raw)), count(*) FILTER (WHERE amount < 0) FROM {prefix}pay_raw""").fetchone()
+    np, orphan, neg = db.execute(
+        f"""SELECT count(*), count(*) FILTER (WHERE order_id NOT IN (SELECT order_id FROM {prefix}orders_raw)), count(*) FILTER (WHERE amount < 0) FROM {prefix}pay_raw"""
+    ).fetchone()
     if not np:
-        raise ValueError("the payments SELECT returned no row: without payments nobody's debt can be computed")
+        raise ValueError(
+            "the payments SELECT returned no row: without payments nobody's debt can be computed"
+        )
     if orphan > 0.05 * np:
-        raise ValueError(f"{orphan} of {np} payments have an order_id missing from the orders SELECT: use the same id in both")
+        raise ValueError(
+            f"{orphan} of {np} payments have an order_id missing from the orders SELECT: use the same id in both"
+        )
     if neg > 0.05 * np:
-        raise ValueError(f"{neg} of {np} payments are negative: amount is the money paid, positive")
+        raise ValueError(
+            f"{neg} of {np} payments are negative: amount is the money paid, positive"
+        )
     db.execute(f"""CREATE OR REPLACE TABLE {prefix}orders AS
         WITH paid AS (SELECT p.order_id, sum(amount) AS paid_total, coalesce(sum(amount) FILTER (WHERE p.pay_date IS NULL OR p.pay_date <= o.order_date), 0) AS paid_at_purchase
                       FROM {prefix}pay_raw p JOIN {prefix}orders_raw o USING (order_id) GROUP BY 1)
@@ -87,16 +110,38 @@ def build(db, sqls, prefix="v_debt_"):
         db.execute(f"""CREATE OR REPLACE MACRO debt_repaid(a, b) AS TABLE SELECT order_id, pay_date, customer_key, customer_name, amount FROM {prefix}payments
             WHERE after_purchase AND is_credit AND pay_date >= a AND pay_date < b""")
     last = db.execute(f"SELECT max(order_date) FROM {prefix}orders").fetchone()[0]
-    over = db.execute(f"""SELECT count(*) FROM (SELECT o.order_id FROM {prefix}orders o JOIN {prefix}pay_raw p USING (order_id) GROUP BY o.order_id, o.order_total HAVING sum(p.amount) > o.order_total + 1)""").fetchone()[0]
+    over = db.execute(
+        f"""SELECT count(*) FROM (SELECT o.order_id FROM {prefix}orders o JOIN {prefix}pay_raw p USING (order_id) GROUP BY o.order_id, o.order_total HAVING sum(p.amount) > o.order_total + 1)"""
+    ).fetchone()[0]
     if over > 0.05 * ids:
-        raise ValueError(f"{over} of {ids} orders are paid more than total_due: total_due or payment join is wrong")
-    owed, owing = db.execute(f"SELECT sum(debt), count(*) FROM {macro}(DATE '{last}')").fetchone()
+        raise ValueError(
+            f"{over} of {ids} orders are paid more than total_due: total_due or payment join is wrong"
+        )
+    owed, owing = db.execute(
+        f"SELECT sum(debt), count(*) FROM {macro}(DATE '{last}')"
+    ).fetchone()
     if not owing:
-        raise ValueError(f"no order owes anything at the last order date {last}: check total_due, no_debt and payments")
-    paid_now = db.execute(f"SELECT count(*) FROM {macro}(DATE '{last}') JOIN {prefix}orders USING (order_id) WHERE NOT is_credit").fetchone()[0]
-    if paid_now > max(5, 0.2 * owing) and db.execute(f"SELECT bool_or(is_credit) FROM {prefix}orders").fetchone()[0]:
-        raise ValueError(f"{paid_now} of {owing} orders still owing at {last} are not sold on credit")
-    return n, round(db.execute(f"SELECT sum(order_total) FROM {prefix}orders").fetchone()[0]), np, round(db.execute(f"SELECT sum(amount) FROM {prefix}pay_raw").fetchone()[0]), owing, round(owed)
+        raise ValueError(
+            f"no order owes anything at the last order date {last}: check total_due, no_debt and payments"
+        )
+    paid_now = db.execute(
+        f"SELECT count(*) FROM {macro}(DATE '{last}') JOIN {prefix}orders USING (order_id) WHERE NOT is_credit"
+    ).fetchone()[0]
+    if (
+        paid_now > max(5, 0.2 * owing)
+        and db.execute(f"SELECT bool_or(is_credit) FROM {prefix}orders").fetchone()[0]
+    ):
+        raise ValueError(
+            f"{paid_now} of {owing} orders still owing at {last} are not sold on credit"
+        )
+    return (
+        n,
+        round(db.execute(f"SELECT sum(order_total) FROM {prefix}orders").fetchone()[0]),
+        np,
+        round(db.execute(f"SELECT sum(amount) FROM {prefix}pay_raw").fetchone()[0]),
+        owing,
+        round(owed),
+    )
 
 
 def check(db, texts):
@@ -106,7 +151,11 @@ def check(db, texts):
         timer.start()
         try:
             sqls = parse(t)
-            out.append(("none", None) if sqls is None else (build(db, sqls, "_cand_debt_"), sqls))
+            out.append(
+                ("none", None)
+                if sqls is None
+                else (build(db, sqls, "_cand_debt_"), sqls)
+            )
         except Exception as e:
             out.append((None, str(e)[:300]))
         finally:
@@ -116,21 +165,78 @@ def check(db, texts):
     return out
 
 
-def draft(chat, sampling, shops, rulebook, schema_text, k=4, think=0, temperature=0.6, repairs=1, seed=0):
-    chats = {b: [{"role": "system", "content": DEBT_SYSTEM + "\n\nRULEBOOK:\n" + rulebook},
-                 {"role": "user", "content": "README:\n" + m["readme"] + "\n\nSCHEMA:\n" + schema_text(m)}] for b, (_, m) in shops.items()}
-    outs = chat(list(chats.values()), sampling(n=k, temperature=temperature, top_p=0.95, top_k=20, max_tokens=think + 2048, seed=seed), bool(think))
+def draft(
+    chat,
+    sampling,
+    shops,
+    rulebook,
+    schema_text,
+    k=4,
+    think=0,
+    temperature=0.6,
+    repairs=1,
+    seed=0,
+):
+    chats = {
+        b: [
+            {"role": "system", "content": DEBT_SYSTEM + "\n\nRULEBOOK:\n" + rulebook},
+            {
+                "role": "user",
+                "content": "README:\n" + m["readme"] + "\n\nSCHEMA:\n" + schema_text(m),
+            },
+        ]
+        for b, (_, m) in shops.items()
+    }
+    outs = chat(
+        list(chats.values()),
+        sampling(
+            n=k,
+            temperature=temperature,
+            top_p=0.95,
+            top_k=20,
+            max_tokens=think + 2048,
+            seed=seed,
+        ),
+        bool(think),
+    )
     texts = {b: [x.text for x in o.outputs] for b, o in zip(chats, outs)}
     checked = {b: check(shops[b][0], ts) for b, ts in texts.items()}
     conv = {}
     for _ in range(repairs):
-        fail = [(b, j) for b, c in checked.items() for j, (fp, _) in enumerate(c) if fp is None]
+        fail = [
+            (b, j)
+            for b, c in checked.items()
+            for j, (fp, _) in enumerate(c)
+            if fp is None
+        ]
         if not fail:
             break
         for b, j in fail:
-            conv.setdefault((b, j), chats[b] + [{"role": "assistant", "content": texts[b][j].split("</think>")[-1].strip() or "(no answer)"}])
-            conv[b, j].append({"role": "user", "content": f"ERROR: {checked[b][j][1]}\nFix it, using only tables and columns listed in SCHEMA. Answer with two ```sql``` blocks only, or NONE."})
-        for (b, j), o in zip(fail, chat([conv[x] for x in fail], sampling(n=1, temperature=0, max_tokens=4096), False)):
+            conv.setdefault(
+                (b, j),
+                chats[b]
+                + [
+                    {
+                        "role": "assistant",
+                        "content": texts[b][j].split("</think>")[-1].strip()
+                        or "(no answer)",
+                    }
+                ],
+            )
+            conv[b, j].append(
+                {
+                    "role": "user",
+                    "content": f"ERROR: {checked[b][j][1]}\nFix it, using only tables and columns listed in SCHEMA. Answer with two ```sql``` blocks only, or NONE.",
+                }
+            )
+        for (b, j), o in zip(
+            fail,
+            chat(
+                [conv[x] for x in fail],
+                sampling(n=1, temperature=0, max_tokens=4096),
+                False,
+            ),
+        ):
             reply = o.outputs[0].text
             conv[b, j].append({"role": "assistant", "content": reply})
             texts[b][j] += "\n#REPAIR\n" + reply
@@ -145,17 +251,21 @@ def pick(checked):
             fps.setdefault(fp, []).append(sqls)
     if not fps:
         return None, 0
-    best = max((v for k, v in fps.items() if k != "none"), key=len, default=fps.get("none"))
+    best = max(
+        (v for k, v in fps.items() if k != "none"), key=len, default=fps.get("none")
+    )
     return best[0], len(best)
 
 
 def accept(checked, n, k):
     fps = {str(c) for c in checked if str(c) not in ("None", "none")}
-    return n * 4 >= k or (n >= 1 and len(fps) == 1 and "none" not in {str(c) for c in checked})
+    return n * 4 >= k or (
+        n >= 1 and len(fps) == 1 and "none" not in {str(c) for c in checked}
+    )
 
 
 def describe(n, k):
-    return ("""DEBTS (%d/%d independent drafts agree; these table macros apply the RULEBOOK's debt rules once). Debt questions are answered ONLY through them, never from raw order or payment columns, because what is owed changes with every payment. X = the day asked, today when none is named; [A, B) = the period, B excluded.
+    return f"""DEBTS ({n}/{k} independent drafts agree; these table macros apply the RULEBOOK's debt rules once). Debt questions are answered ONLY through them, never from raw order or payment columns, because what is owed changes with every payment. X = the day asked, today when none is named; [A, B) = the period, B excluded.
 debt_at(DATE 'X') = one row per order still owing at the end of day X: order_id, order_date, customer_key, customer_name, debt, age_days (days since the order date).
 - total owed, TYPE number: SELECT ROUND(SUM(debt)) FROM debt_at(DATE 'X')
 - customers owing, TYPE number: SELECT COUNT(DISTINCT customer_key) FROM debt_at(DATE 'X')
@@ -166,4 +276,4 @@ debt_at(DATE 'X') = one row per order still owing at the end of day X: order_id,
 debt_new(DATE 'A', DATE 'B') = credit orders placed in the period with what stayed unpaid on the purchase day: order_id, order_date, customer_key, customer_name, new_debt. debt_repaid(DATE 'A', DATE 'B') = payments made in the period, after the purchase day, for credit orders: order_id, pay_date, customer_key, customer_name, amount.
 - new debt, TYPE number: SELECT ROUND(SUM(new_debt)) FROM debt_new(DATE 'A', DATE 'B')
 - repaid, TYPE number: SELECT ROUND(SUM(amount)) FROM debt_repaid(DATE 'A', DATE 'B')
-- both for one customer, TYPE list in the order asked: SELECT (SELECT ROUND(SUM(new_debt)) FROM debt_new(DATE 'A', DATE 'B') WHERE customer_name = '...'), (SELECT ROUND(SUM(amount)) FROM debt_repaid(DATE 'A', DATE 'B') WHERE customer_name = '...')""" % (n, k))
+- both for one customer, TYPE list in the order asked: SELECT (SELECT ROUND(SUM(new_debt)) FROM debt_new(DATE 'A', DATE 'B') WHERE customer_name = '...'), (SELECT ROUND(SUM(amount)) FROM debt_repaid(DATE 'A', DATE 'B') WHERE customer_name = '...')"""
