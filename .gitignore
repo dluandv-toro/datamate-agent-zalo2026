@@ -35,3 +35,8 @@ models/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Inference Notebooks
+notebooks/03_kaggle_inference.ipynb
+notebooks/04_colab_inference.ipynb
+
