@@ -30,6 +30,8 @@ class Engine:
         )
         self.lora = LoRARequest("sql", 1, str(lora)) if lora else None
         self.tokenizer = self.llm.get_tokenizer()
+        tmpl = str(getattr(self.tokenizer, "chat_template", ""))
+        self.supports_thinking = "enable_thinking" in tmpl or "<think>" in tmpl
 
     def params(self, **kw):
         return self.SamplingParams(**kw)
@@ -37,8 +39,8 @@ class Engine:
     def chat(self, chats, params, *, thinking=False, lora=False, prefill=False):
         """Batched chat completion."""
         kw = {"use_tqdm": False}
-        if thinking:
-            kw["chat_template_kwargs"] = {"enable_thinking": True}
+        if self.supports_thinking or thinking:
+            kw["chat_template_kwargs"] = {"enable_thinking": bool(thinking)}
         if lora and self.lora:
             kw["lora_request"] = self.lora
         if prefill:

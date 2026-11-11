@@ -59,10 +59,23 @@ class Pipeline:
         if a.k < 2 or a.k % 2 != 0:
             raise ValueError(f"k must be an even positive integer (e.g. 2, 4, 8, 16) to split equally across dual system prompts, got {a.k}")
         self.half = a.k // 2
-        self.systems = [SYSTEM, SYSTEM_ALT]
+        base_prompts = (SYSTEM, SYSTEM) if self.bank else (SYSTEM, SYSTEM_ALT)
+        self.systems = [s + "\n\nRULEBOOK:\n" + self.rulebook for s in base_prompts]
         self.vfixed, self.dfixed = {}, {}
         self.vtexts, self.vchecked, self.dchecked = {}, {}, {}
         (a.output / "logs").mkdir(parents=True, exist_ok=True)
+
+    def load_shops(self, shops):
+        loaded = {}
+        for b in shops:
+            try:
+                db, meta = load_business(self.a.data, b, canon=self.a.canon_names)
+                db.execute("SET enable_external_access = false")
+                db.execute("SET memory_limit = '6GB'")
+                loaded[b] = db, meta
+            except Exception as e:
+                print(f"[load error] {b}: {e}", flush=True)
+        return loaded
 
     def reuse_layers(self, loaded):
         a = self.a
@@ -121,7 +134,7 @@ class Pipeline:
         if not a.debt_views or not ddraft or eng is None:
             return
         dround = lambda shops, seed: debts.draft(lambda cs, sp, th: eng.chat(cs, sp, thinking=th), eng.SamplingParams,
-                                                 {b: loaded[b] for b in shops}, self.rulebook, schema_text, k=a.k, think=a.view_think, temperature=0.6, seed=seed)
+                                                 {b: loaded[b] for b in shops}, self.rulebook, schema_text, k=a.k, think=a.view_think, temperature=0.6, repairs=2, seed=seed)
         self.dchecked = {b: r[1] for b, r in dround(ddraft, a.seed).items()}
         if weak := [b for b in ddraft if 2 * top_votes(self.dchecked[b]) < a.k]:
             for b, r in dround(weak, a.seed + 1).items():
@@ -168,7 +181,7 @@ class Pipeline:
             sqls, dn = (dfixed[b]["sqls"], dfixed[b]["agree"]) if b in dfixed else debts.pick(dchecked[b])
             dfps = dfixed[b].get("checked", []) if b in dfixed else [str(fp) for fp, _ in dchecked.get(b, [])]
             dk = dfixed[b].get("k", a.k) if b in dfixed else len(dchecked[b])
-            if sqls and (dfixed[b]["used"] if b in dfixed else debts.accept(dfps, dn, a.k)):
+            if sqls and (dfixed[b]["used"] if b in dfixed else debts.accept(dfps, dn, dk or a.k)):
                 try:
                     debts.build(db, sqls)
                     debt = debts.describe(dn, dk)
@@ -265,7 +278,7 @@ class Pipeline:
                                  thinking=True, lora=a.lora_thinking)
                 for n, o in enumerate(houts):
                     i, t = hard[n // a.think_k], o.outputs[0].text
-                    if "<think>" not in t:
+                    if ("</think>" in t or getattr(eng, "supports_thinking", False)) and "<think>" not in t:
                         t = "<think>\n" + t
                     texts[i].append(t)
                     try:

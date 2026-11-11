@@ -24,12 +24,12 @@ def parse_args(argv=None):
     p.add_argument("--tp", type=int, default=1, help="Tensor parallel degree")
     p.add_argument("--gpu-mem", type=float, default=0.9, help="vLLM GPU memory utilization")
     p.add_argument("--quant", default=None, help="Quantization method (awq, gptq, None). Default: None (auto-detect from model config)")
-    p.add_argument("--context", type=int, default=16384, help="Max model context length")
-    p.add_argument("--hide-raw", action="store_true", default=True, help="Hide raw tables once views are drafted")
+    p.add_argument("--context", type=int, default=32768, help="Max model context length")
+    p.add_argument("--hide-raw", action="store_true", help="Hide raw tables once views are drafted")
     p.add_argument("--notes", action="store_true", help="Prefill short reasoning notes before SQL")
     p.add_argument("--canon-names", action="store_true", help="Normalize spelling variations across tables")
     p.add_argument("--views", choices=["llm", "none"], default="llm", help="Draft canonical sales views dynamically with LLM")
-    p.add_argument("--view-think", type=int, default=0, help="Thinking token budget for view drafting")
+    p.add_argument("--view-think", type=int, default=4096, help="Thinking token budget for view drafting")
     p.add_argument("--views-from", type=Path, help="Optional directory to reuse views from (omit for full dynamic drafting)")
     p.add_argument("--repairs", type=int, default=2, help="Greedy error repair turns per failed SQL sample")
     p.add_argument("--lora", type=Path, help="Optional LoRA adapter path")
@@ -41,10 +41,10 @@ def parse_args(argv=None):
     p.add_argument("--debt-views", action="store_true", default=True, help="Draft debt layer macros dynamically")
     p.add_argument("--save-prompts", action="store_true", help="Save user prompts in trace")
     p.add_argument("--shard", default="0/1", help="i/n shard for distributed multi-GPU processing")
-    p.add_argument("--max-tokens", type=int, default=1024, help="Max new tokens for SQL generation")
+    p.add_argument("--max-tokens", type=int, default=2048, help="Max new tokens for SQL generation")
     p.add_argument("--think-k", type=int, default=0, help="Extra thinking samples for low-agreement questions")
     p.add_argument("--think-below", type=float, default=0.75)
-    p.add_argument("--think-budget", type=int, default=4096)
+    p.add_argument("--think-budget", type=int, default=8192)
     p.add_argument("--deadline", type=float, default=0, help="Max time budget in seconds")
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--engine", type=json.loads, default={}, help="Extra vLLM kwargs as JSON")
@@ -55,14 +55,23 @@ def main(argv=None):
     a = parse_args(argv)
     t0 = time.time()
     qs, shops = load_questions(a)
+    a.output.mkdir(parents=True, exist_ok=True)
+    (a.output / "logs").mkdir(parents=True, exist_ok=True)
+    write_submission(a.output / "submission.jsonl", qs, {})
     print(f"Loaded {len(qs)} questions across {len(shops)} shops. Initializing pipeline...", flush=True)
 
     # Ingest shops in parallel (up to 4 threads) while model engine initializes.
     # ThreadPoolExecutor is safe here because load_business is I/O-bound (file reads + DuckDB in-memory).
+    def _load_one(b):
+        db, meta = load_business(a.data, b, canon=a.canon_names)
+        db.execute("SET enable_external_access = false")
+        db.execute("SET memory_limit = '6GB'")
+        return db, meta
+
     def load_all():
         workers = min(len(shops), 4)
         with ThreadPoolExecutor(max_workers=workers) as ex:
-            futures = {b: ex.submit(load_business, a.data, b, canon=a.canon_names) for b in shops}
+            futures = {b: ex.submit(_load_one, b) for b in shops}
             return {b: futures[b].result() for b in shops}
 
     future = run_in_background(load_all)

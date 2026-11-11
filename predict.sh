@@ -3,7 +3,7 @@
 # Inference entrypoint script
 set -euo pipefail
 
-MODEL="${1:-Qwen/Qwen2.5-Coder-14B-Instruct-AWQ}"
+MODEL="${1:-Qwen/Qwen3-14B-AWQ}"
 DATA_DIR="${2:-data/public_test}"
 OUTPUT_DIR="${3:-output}"
 QUANT="${4:-awq}"
@@ -26,10 +26,18 @@ python -m src.predict \
     --output "${OUTPUT_DIR}" \
     --quant "${QUANT}" \
     --k "${K}" \
+    --think-k 4 \
+    --view-think 4096 \
+    --think-budget 8192 \
+    --context 32768 \
+    --max-tokens 2048 \
+    --threshold 0.55 \
+    --notes \
+    --canon-names \
+    --answer-unanswerable \
     --views llm \
     --debt-views \
     --debt-route \
-    --hide-raw \
     --repairs 2
 
 echo "✅ Inference finished! Results saved to ${OUTPUT_DIR}/submission.jsonl"

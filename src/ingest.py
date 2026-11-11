@@ -361,5 +361,5 @@ def entity_hits(db, meta, question, limit=12):
 
 
 def schema_text(meta):
-    """Default compact schema text formatter."""
-    return compact_schema_text(meta, max_chars=12000)
+    """Default schema text formatter (full fidelity up to 24,000 chars, adaptive compaction above)."""
+    return compact_schema_text(meta, max_chars=24000, max_distinct=25)

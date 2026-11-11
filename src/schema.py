@@ -53,7 +53,7 @@ def table_priority_score(table_info: dict) -> int:
     return score
 
 
-def render_table_schema(t: dict, sample_limit: int = 5, show_samples: bool = True) -> list[str]:
+def render_table_schema(t: dict, sample_limit: int = 25, show_samples: bool = True, max_val_len: int = 60) -> list[str]:
     lines = [f"TABLE {quote(t['name'])}  -- {t.get('rows', 0)} rows, from {t.get('source', '')}"]
     for col_info in t.get("columns", []):
         col, typ = col_info[0], col_info[1]
@@ -66,7 +66,7 @@ def render_table_schema(t: dict, sample_limit: int = 5, show_samples: bool = Tru
         elif d is None and len(vals) == 2:
             lines.append(f"  {col_q} {typ}  range [{vals[0]} .. {vals[1]}]")
         elif d is not None:
-            sample_vals = [str(v)[:30] for v in vals[:sample_limit]]
+            sample_vals = [str(v)[:max_val_len] for v in vals[:sample_limit]]
             if d <= sample_limit:
                 lines.append(f"  {col_q} {typ}  values {json.dumps(sample_vals, ensure_ascii=False)}")
             else:
@@ -76,22 +76,31 @@ def render_table_schema(t: dict, sample_limit: int = 5, show_samples: bool = Tru
     return lines
 
 
-def compact_schema_text(meta: dict, max_chars: int = 12000, max_distinct: int = 5) -> str:
+def compact_schema_text(meta: dict, max_chars: int = 24000, max_distinct: int = 25) -> str:
     """Format schema into an intelligent, compact text representation.
 
-    Guarantees that large databases with 15+ tables fit within the model context budget.
-    Lookup tables and secondary tables are condensed if budget is tight.
+    Preserves full fidelity (up to 25 distinct values, 60 chars per value, original table order)
+    whenever the schema fits within max_chars, and adaptively prunes only oversized schemas.
     """
     tables = [t for t in meta.get("tables", []) if not is_system_or_empty_table(t)]
     if not tables:
         return "-- No tables found in schema."
 
+    # Pass 0: Full-fidelity schema in original table order (matches reference schema_text when within budget)
+    val_len = 60 if max_distinct >= 20 else 30
+    lines = []
+    for t in tables:
+        lines.extend(render_table_schema(t, sample_limit=max_distinct, show_samples=True, max_val_len=val_len))
+    text = "\n".join(lines)
+    if len(text) <= max_chars:
+        return text
+
     tables_sorted = sorted(tables, key=table_priority_score, reverse=True)
 
-    # Pass 1: Standard compact schema (up to max_distinct sample values)
+    # Pass 1: Compact schema (up to 5 sample values, 30 chars each)
     lines = []
     for t in tables_sorted:
-        lines.extend(render_table_schema(t, sample_limit=max_distinct, show_samples=True))
+        lines.extend(render_table_schema(t, sample_limit=min(max_distinct, 5), show_samples=True, max_val_len=30))
     text = "\n".join(lines)
     if len(text) <= max_chars:
         return text
@@ -101,9 +110,9 @@ def compact_schema_text(meta: dict, max_chars: int = 12000, max_distinct: int = 
     top_core = tables_sorted[:_PASS2_FULL_TOP]
     secondary = tables_sorted[_PASS2_FULL_TOP:]
     for t in top_core:
-        lines.extend(render_table_schema(t, sample_limit=3, show_samples=True))
+        lines.extend(render_table_schema(t, sample_limit=3, show_samples=True, max_val_len=30))
     for t in secondary:
-        lines.extend(render_table_schema(t, sample_limit=0, show_samples=False))
+        lines.extend(render_table_schema(t, sample_limit=0, show_samples=False, max_val_len=30))
     text = "\n".join(lines)
     if len(text) <= max_chars:
         return text
@@ -115,7 +124,7 @@ def compact_schema_text(meta: dict, max_chars: int = 12000, max_distinct: int = 
         rows = t.get("rows", 0)
         if i < _PASS3_FULL_TOP:
             # Top core tables keep brief column listings
-            lines.extend(render_table_schema(t, sample_limit=2, show_samples=True))
+            lines.extend(render_table_schema(t, sample_limit=2, show_samples=True, max_val_len=30))
         else:
             # Other tables emitted as compact signatures
             cols_summary = ", ".join(f"{quote(c[0])} {c[1]}" for c in t.get("columns", []))
@@ -133,7 +142,7 @@ def compact_schema_text(meta: dict, max_chars: int = 12000, max_distinct: int = 
         rows = t.get("rows", 0)
         cols_summary = ", ".join(f"{quote(c[0])} {c[1]}" for c in t.get("columns", []))
         entry = (f"TABLE {t_name} ({cols_summary})  -- {rows} rows" if i >= 3 
-                 else "\n".join(render_table_schema(t, sample_limit=0, show_samples=False)))
+                 else "\n".join(render_table_schema(t, sample_limit=0, show_samples=False, max_val_len=30)))
         # Reserve room for potential omission note
         if cur_len + len(entry) + 150 <= max_chars:
             budget_lines.append(entry)

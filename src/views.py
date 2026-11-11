@@ -123,12 +123,7 @@ def build(db, sql, prefix="v_"):
     if top and top[0][1] > _MAX_WALKIN_RATE * nord and top[0][1] > 10 * (top[1][1] if len(top) > 1 else 0):
         raise ValueError(f"customer_name '{top[0][0]}' is on {top[0][1] / nord:.0%} of valid orders, over 10x any other customer: that is the walk-in label; "
                          "map every spelling of it to NULL, comparing lower(trim(name))")
-    d_min, d_max, n_prod, n_cust = db.execute(f"""SELECT
-        min(order_date), max(order_date),
-        count(DISTINCT product_name) FILTER (WHERE line_kind = 'item'),
-        count(DISTINCT customer_key)
-        FROM {prefix}sales_all""").fetchone()
-    return rows, orders, rev, ncan, nret, str(d_min), str(d_max), n_prod, n_cust
+    return rows, orders, rev, ncan, nret
 
 
 _raw: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
@@ -304,7 +299,7 @@ def hide_raw(db, meta, sql):
         return meta, ""
     names = {t["name"] for t in raw}
     cols = "; ".join(f'"{t["name"]}"(' + ", ".join(f'"{c[0]}"' for c in t["columns"] if c[0] not in ("_sheet", "_source")) + ")" for t in raw)
-    return dict(meta, tables=[t for t in meta["tables"] if t["name"] not in names]), ("\n\nRAW SALES TABLES, only for a column the canonical views do not have: " + cols)
+    return dict(meta, tables=[t for t in meta["tables"] if t["name"] not in names]), ("\n\nRAW SALES TABLES, only for a column the canonical views do not have (the views already apply the rulebook's status, unit and name rules): " + cols)
 
 
 def describe(db, sql, n, k):

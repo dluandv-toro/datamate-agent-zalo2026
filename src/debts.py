@@ -103,7 +103,7 @@ def build(db, sqls, prefix="v_debt_"):
         WITH paid AS (SELECT order_id, sum(amount) AS paid FROM {prefix}pay_raw WHERE pay_date IS NULL OR pay_date <= x GROUP BY 1)
         SELECT o.order_id, o.order_date, o.customer_key, o.customer_name, o.order_total - coalesce(paid.paid, 0) AS debt, date_diff('day', o.order_date, CAST(x AS DATE)) AS age_days
         FROM {prefix}orders o LEFT JOIN paid USING (order_id)
-        WHERE o.order_date <= x AND (o.is_credit OR NOT (SELECT coalesce(bool_or(is_credit), false) FROM {prefix}orders)) AND NOT o.is_cancelled AND NOT o.no_debt AND o.order_total - coalesce(paid.paid, 0) > 0""")
+        WHERE o.order_date <= x AND NOT o.is_cancelled AND NOT o.no_debt AND o.order_total - coalesce(paid.paid, 0) > 0""")
     if prefix == "v_debt_":
         db.execute(f"""CREATE OR REPLACE MACRO debt_new(a, b) AS TABLE SELECT order_id, order_date, customer_key, customer_name, new_debt FROM {prefix}orders
             WHERE is_credit AND NOT is_cancelled AND order_date >= a AND order_date < b""")
@@ -162,6 +162,7 @@ def check(db, texts):
             timer.cancel()
     for n in ("orders_raw", "pay_raw", "orders", "payments"):
         db.execute(f"DROP TABLE IF EXISTS _cand_debt_{n}")
+    db.execute("DROP MACRO TABLE IF EXISTS _cand_debt_at")
     return out
 
 
@@ -171,10 +172,10 @@ def draft(
     shops,
     rulebook,
     schema_text,
-    k=4,
-    think=0,
+    k=8,
+    think=6144,
     temperature=0.6,
-    repairs=1,
+    repairs=2,
     seed=0,
 ):
     chats = {
