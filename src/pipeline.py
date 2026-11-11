@@ -327,6 +327,11 @@ class Pipeline:
                        "elapsed_seconds": round(per_q, 2), "samples": [{"text": t, "pred": pr, "error": e} for t, pr, e in zip(ts, ps, es)]}
                 if a.save_prompts:
                     rec["prompt_user"] = cs[0][1]["content"]
+                    # every system prompt's user message + which prompt each sample used, so
+                    # scripts/build_sft.py can rebuild the exact conversation for fine-tuning
+                    rec["prompts"] = [{"system": c[0]["content"], "user": c[1]["content"]} for c in cs]
+                    rec["half"] = self.half
+                    rec["as_of_date"] = q["as_of_date"]
                 tr.write(json.dumps(rec, ensure_ascii=False, default=str) + "\n")
                 (a.output / "logs" / f"{q['id']}.json").write_text(json.dumps(rec, ensure_ascii=False, default=str, indent=1), encoding="utf-8")
             tr.flush()
