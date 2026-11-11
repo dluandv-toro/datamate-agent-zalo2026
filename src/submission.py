@@ -52,7 +52,9 @@ def check(submission: Path, questions: Path) -> list[str]:
     qs = [json.loads(line) for line in questions.read_text(encoding="utf-8-sig").splitlines() if line.strip()]
     lines = [json.loads(line) for line in submission.read_text(encoding="utf-8").splitlines() if line.strip()]
     seen = Counter(r["id"] for r in lines)
+    known = {q["id"] for q in qs}
     errors = [f"missing {q['id']}" for q in qs if q["id"] not in seen]
+    errors += [f"unknown {k}" for k in seen if k not in known]
     errors += [f"duplicate {k} ({n}x)" for k, n in seen.items() if n > 1]
     errors += [f"{r['id']}: {err}" for r in lines if (err := problem(r))]
     tally = Counter(r.get("type") for r in lines)

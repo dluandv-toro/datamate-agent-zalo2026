@@ -56,8 +56,10 @@ class Pipeline:
         self.a, self.engine = a, engine
         self.rulebook = (a.data / "rulebook.md").read_text(encoding="utf-8-sig")
         self.bank = fewshot.Bank(a.fewshot) if a.fewshot and a.fewshot.exists() else None
+        if a.k < 2 or a.k % 2 != 0:
+            raise ValueError(f"k must be an even positive integer (e.g. 2, 4, 8, 16) to split equally across dual system prompts, got {a.k}")
         self.half = a.k // 2
-        self.systems = [SYSTEM, SYSTEM_ALT] if self.half else [SYSTEM]
+        self.systems = [SYSTEM, SYSTEM_ALT]
         self.vfixed, self.dfixed = {}, {}
         self.vtexts, self.vchecked, self.dchecked = {}, {}, {}
         (a.output / "logs").mkdir(parents=True, exist_ok=True)
@@ -66,10 +68,10 @@ class Pipeline:
         a = self.a
         if a.views_from:
             for b in loaded:
-                vf = a.views_from / f"_views_{b}.json"
+                vf = (a.views_from / "logs" / f"_views_{b}.json") if (a.views_from / "logs" / f"_views_{b}.json").exists() else (a.views_from / f"_views_{b}.json")
                 if vf.exists():
                     self.vfixed[b] = json.loads(vf.read_text(encoding="utf-8"))
-                df = a.views_from / f"_debt_{b}.json"
+                df = (a.views_from / "logs" / f"_debt_{b}.json") if (a.views_from / "logs" / f"_debt_{b}.json").exists() else (a.views_from / f"_debt_{b}.json")
                 if df.exists():
                     self.dfixed[b] = json.loads(df.read_text(encoding="utf-8"))
             if self.vfixed:

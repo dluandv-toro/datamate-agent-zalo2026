@@ -60,6 +60,26 @@ def test_type_mismatch():
     assert not answers_match({"type": "string", "answer": "abc"}, {"type": "number", "answer": 123})
 
 
+def test_table_match_with_columns():
+    t1 = {"columns": ["Tên KH", "Số tiền"], "rows": [["Nguyễn Văn A", 500000], ["Trần Thị B", 200000]]}
+    t2 = {"columns": ["ten_kh", "so_tien"], "rows": [["Trần Thị B", 200000], ["Nguyễn Văn A", 500000]]}
+    assert answers_match({"type": "table", "answer": t1}, {"type": "table", "answer": t2})
+
+
+def test_table_mismatch_different_column_count():
+    t1 = {"columns": ["Tên KH"], "rows": [["Nguyễn Văn A"]]}
+    t2 = {"columns": ["Tên KH", "Số tiền"], "rows": [["Nguyễn Văn A", 500000]]}
+    assert not answers_match({"type": "table", "answer": t1}, {"type": "table", "answer": t2})
+
+
+def test_table_mismatch_different_cells():
+    t1 = {"columns": ["Tên KH", "Số tiền"], "rows": [["Nguyễn Văn A", 500000]]}
+    t2 = {"columns": ["Tên KH", "Số tiền"], "rows": [["Nguyễn Văn A", 999999]]}
+    assert not answers_match({"type": "table", "answer": t1}, {"type": "table", "answer": t2})
+
+
+
+
 # ---------------------------------------------------------------------------
 # evaluate
 # ---------------------------------------------------------------------------

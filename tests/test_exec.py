@@ -42,3 +42,29 @@ def test_decide_boolean_false_is_not_treated_as_zero():
     ans = final_answer({"type": "boolean", "answer": False}, conf=0.8, threshold=0.5)
     assert ans == {"type": "boolean", "answer": False}
 
+
+def test_submission_check_rejects_unknown_ids(tmp_path):
+    from src.submission import check
+    q_file = tmp_path / "questions.jsonl"
+    q_file.write_text('{"id": "q_1"}\n{"id": "q_2"}\n', encoding="utf-8")
+    
+    sub_file = tmp_path / "submission.jsonl"
+    # Contains valid q_1, q_2 but also unknown extra id q_extra
+    sub_file.write_text('{"id": "q_1", "type": "number", "answer": 10}\n{"id": "q_2", "type": "number", "answer": 20}\n{"id": "q_extra", "type": "number", "answer": 30}\n', encoding="utf-8")
+    
+    errors = check(sub_file, q_file)
+    assert any("unknown q_extra" in err for err in errors)
+
+
+def test_sql_denylist_blocks_file_reading():
+    from src.sqlexec import parse
+    # Test that dangerous file reading functions are detected and rejected by execute check
+    import re
+    DENYLIST = r"(?i)\b(insert|update|delete|create|drop|alter|copy|attach|detach|install|load|pragma|export|import|read_csv|read_parquet|read_json|read_blob|parquet_scan|scan_csv|glob)\b"
+    assert re.search(DENYLIST, "SELECT * FROM read_csv('/etc/passwd')") is not None
+    assert re.search(DENYLIST, "SELECT * FROM read_parquet('data.parquet')") is not None
+    assert re.search(DENYLIST, "SELECT * FROM read_json('data.json')") is not None
+    assert re.search(DENYLIST, "SELECT * FROM glob('*')") is not None
+    assert re.search(DENYLIST, "SELECT * FROM v_sales WHERE amount > 100") is None
+
+

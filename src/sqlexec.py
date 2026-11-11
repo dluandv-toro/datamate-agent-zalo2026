@@ -105,8 +105,8 @@ def execute(db, text, question=""):
         raise ValueError("missing or invalid TYPE line")
     if kind == "unanswerable":
         return {"type": kind}
-    if not sql or not re.match(r"(?is)\s*(with|select|from)\b", sql) or re.search(r"(?i)\b(insert|update|delete|create|drop|alter|copy|attach|install|load|pragma)\b", sql):
-        raise ValueError("need one read-only SELECT query in ```sql```")
+    if not sql or not re.match(r"(?is)\s*(with|select|from)\b", sql) or re.search(r"(?i)\b(insert|update|delete|create|drop|alter|copy|attach|detach|install|load|pragma|export|import|read_csv|read_parquet|read_json|read_blob|parquet_scan|scan_csv|glob)\b", sql):
+        raise ValueError("need one read-only SELECT query in ```sql``` (no write or file-reading operations)")
     sql = re.sub(r'"(%[^"]*)"', r"'\1'", sql)
     if kind == "percent" and CHANGE.search(norm(question)) and "-" not in re.sub(r"'[^']*'", "", sql):
         raise ValueError("a change in % is ROUND(100.0 * (new - old) / old, 2), negative when it fell; this query has no subtraction")

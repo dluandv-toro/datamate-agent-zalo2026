@@ -356,7 +356,7 @@ def entity_hits(db, meta, question, limit=12):
                 if len(nv) >= 3 and not nv.isdigit() and (("_" + nv + "_") in ("_" + q + "_") or (len(w) >= 2 and len(w & qw) / len(w) >= 0.75)):
                     hits.append((len(nv), t["name"], col, v))
     hits.sort(reverse=True)
-    return [f"{quote(t)}.{quote(c)} = '{v}'" for _, t, c, v in hits[:limit]]
+    return [f"{quote(t)}.{quote(c)} = '{str(v).replace(chr(39), chr(39) * 2)}'" for _, t, c, v in hits[:limit]]
 
 
 def schema_text(meta):

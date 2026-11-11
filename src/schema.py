@@ -114,10 +114,33 @@ def compact_schema_text(meta: dict, max_chars: int = 12000, max_distinct: int = 
         t_name = quote(t["name"])
         rows = t.get("rows", 0)
         if i < _PASS3_FULL_TOP:
-            # Top 5 core tables keep brief column listings
+            # Top core tables keep brief column listings
             lines.extend(render_table_schema(t, sample_limit=2, show_samples=True))
         else:
             # Other tables emitted as compact signatures
             cols_summary = ", ".join(f"{quote(c[0])} {c[1]}" for c in t.get("columns", []))
             lines.append(f"TABLE {t_name} ({cols_summary})  -- {rows} rows")
-    return "\n".join(lines)
+    text = "\n".join(lines)
+    if len(text) <= max_chars:
+        return text
+
+    # Pass 4: Strict character budget enforcement (prioritizing transaction & core tables)
+    budget_lines = []
+    cur_len = 0
+    omitted = []
+    for i, t in enumerate(tables_sorted):
+        t_name = quote(t["name"])
+        rows = t.get("rows", 0)
+        cols_summary = ", ".join(f"{quote(c[0])} {c[1]}" for c in t.get("columns", []))
+        entry = (f"TABLE {t_name} ({cols_summary})  -- {rows} rows" if i >= 3 
+                 else "\n".join(render_table_schema(t, sample_limit=0, show_samples=False)))
+        # Reserve room for potential omission note
+        if cur_len + len(entry) + 150 <= max_chars:
+            budget_lines.append(entry)
+            cur_len += len(entry) + 1
+        else:
+            omitted.append(t_name)
+
+    if omitted:
+        budget_lines.append(f"-- {len(omitted)} secondary lookup tables omitted to fit prompt budget: {', '.join(omitted[:10])}")
+    return "\n".join(budget_lines)

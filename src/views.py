@@ -75,8 +75,8 @@ def parse_select(text):
     text = text.split("</think>")[-1]
     s = re.findall(r"```(?:sql)?\s*(.*?)```", text, re.S)
     sql = s[-1].strip().rstrip(";") if s else ""
-    if not re.match(r"(?is)\s*(with|select)\b", sql) or re.search(r"(?i)\b(insert|update|delete|create|drop|alter|copy|attach|install|load|pragma)\b", sql):
-        raise ValueError("need one read-only SELECT in ```sql```")
+    if not re.match(r"(?is)\s*(with|select)\b", sql) or re.search(r"(?i)\b(insert|update|delete|create|drop|alter|copy|attach|detach|install|load|pragma|export|import|read_csv|read_parquet|read_json|read_blob|parquet_scan|scan_csv|glob)\b", sql):
+        raise ValueError("need one read-only SELECT in ```sql``` (no write or file-reading operations)")
     return sql
 
 
@@ -123,7 +123,12 @@ def build(db, sql, prefix="v_"):
     if top and top[0][1] > _MAX_WALKIN_RATE * nord and top[0][1] > 10 * (top[1][1] if len(top) > 1 else 0):
         raise ValueError(f"customer_name '{top[0][0]}' is on {top[0][1] / nord:.0%} of valid orders, over 10x any other customer: that is the walk-in label; "
                          "map every spelling of it to NULL, comparing lower(trim(name))")
-    return rows, orders, rev, ncan, nret
+    d_min, d_max, n_prod, n_cust = db.execute(f"""SELECT
+        min(order_date), max(order_date),
+        count(DISTINCT product_name) FILTER (WHERE line_kind = 'item'),
+        count(DISTINCT customer_key)
+        FROM {prefix}sales_all""").fetchone()
+    return rows, orders, rev, ncan, nret, str(d_min), str(d_max), n_prod, n_cust
 
 
 _raw: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()

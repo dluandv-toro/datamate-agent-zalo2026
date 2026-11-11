@@ -65,12 +65,24 @@ def _list_eq(a: list, b: list) -> bool:
 
 
 def _table_eq(a: dict, b: dict) -> bool:
+    ac, bc = a.get("columns", []), b.get("columns", [])
+    if not (isinstance(ac, list) and isinstance(bc, list)):
+        return False
+    if len(ac) != len(bc):
+        return False
     ar, br = a.get("rows", []), b.get("rows", [])
     if len(ar) != len(br):
         return False
-    # Sort both by JSON representation so order doesn't matter
-    key = lambda r: json.dumps(r, ensure_ascii=False, default=str, sort_keys=True)
-    return sorted(key(r) for r in ar) == sorted(key(r) for r in br)
+    # Validate each row has the required number of cells matching column count
+    if any(not isinstance(r, list) or len(r) != len(ac) for r in ar + br if isinstance(r, list)):
+        return False
+    # Align columns if they are a permutation of each other
+    an = [_fold(c) for c in ac]
+    bn = [_fold(c) for c in bc]
+    indices = [an.index(c) for c in bn] if len(set(an)) == len(an) and set(an) == set(bn) else list(range(len(bc)))
+    key_a = lambda r: json.dumps([_fold(r[i]) for i in indices], ensure_ascii=False, default=str, sort_keys=True)
+    key_b = lambda r: json.dumps([_fold(x) for x in r], ensure_ascii=False, default=str, sort_keys=True)
+    return sorted(key_a(r) for r in ar) == sorted(key_b(r) for r in br)
 
 
 def _val_eq(a: Any, b: Any) -> bool:

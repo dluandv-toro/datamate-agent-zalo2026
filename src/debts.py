@@ -47,10 +47,10 @@ def parse(text):
         )
     for s in blocks:
         if not re.match(r"(?is)\s*(with|select)\b", s) or re.search(
-            r"(?i)\b(insert|update|delete|create|drop|alter|copy|attach|install|load|pragma)\b",
+            r"(?i)\b(insert|update|delete|create|drop|alter|copy|attach|detach|install|load|pragma|export|import|read_csv|read_parquet|read_json|read_blob|parquet_scan|scan_csv|glob)\b",
             s,
         ):
-            raise ValueError("each block needs one read-only SELECT")
+            raise ValueError("each block needs one read-only SELECT (no write or file-reading operations)")
     return tuple(blocks)
 
 
@@ -103,7 +103,7 @@ def build(db, sqls, prefix="v_debt_"):
         WITH paid AS (SELECT order_id, sum(amount) AS paid FROM {prefix}pay_raw WHERE pay_date IS NULL OR pay_date <= x GROUP BY 1)
         SELECT o.order_id, o.order_date, o.customer_key, o.customer_name, o.order_total - coalesce(paid.paid, 0) AS debt, date_diff('day', o.order_date, CAST(x AS DATE)) AS age_days
         FROM {prefix}orders o LEFT JOIN paid USING (order_id)
-        WHERE o.order_date <= x AND NOT o.is_cancelled AND NOT o.no_debt AND o.order_total - coalesce(paid.paid, 0) > 0""")
+        WHERE o.order_date <= x AND (o.is_credit OR NOT (SELECT coalesce(bool_or(is_credit), false) FROM {prefix}orders)) AND NOT o.is_cancelled AND NOT o.no_debt AND o.order_total - coalesce(paid.paid, 0) > 0""")
     if prefix == "v_debt_":
         db.execute(f"""CREATE OR REPLACE MACRO debt_new(a, b) AS TABLE SELECT order_id, order_date, customer_key, customer_name, new_debt FROM {prefix}orders
             WHERE is_credit AND NOT is_cancelled AND order_date >= a AND order_date < b""")
