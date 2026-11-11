@@ -40,7 +40,9 @@ class Bank:
     def retrieve(self, question, business, k=4, debt=False):
         """Top k rows by cosine, other shops only, no two with the same SQL shape. Debt examples only where shop has debt tables."""
         f = feats(question)
-        nq = math.sqrt(sum((c * self.idf.get(x, 1.0)) ** 2 for x, c in f.items())) or 1.0
+        # OOV terms have idf=0 so they don't contribute to either numerator or norm
+        # Using 1.0 for OOV would inflate nq without contributing to dot-product → deflated scores
+        nq = math.sqrt(sum((c * self.idf.get(x, 0.0)) ** 2 for x, c in f.items())) or 1.0
         scored = []
         for i, g in enumerate(self.f):
             if self.rows[i]["business_id"] == business or (not debt and tables_of(self.rows[i]["sql"]) & DEBT):

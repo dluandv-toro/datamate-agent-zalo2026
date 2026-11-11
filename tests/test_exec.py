@@ -33,3 +33,12 @@ def test_decide_abstain_on_zeros_and_empty():
     assert decide({"type": "number", "answer": 0}, conf=0.8, threshold=0.5) is False
     assert decide({"type": "list", "answer": [0, 0, 0]}, conf=0.9, threshold=0.5) is False
     assert decide({"type": "number", "answer": 50000}, conf=0.8, threshold=0.5) is True
+
+
+def test_decide_boolean_false_is_not_treated_as_zero():
+    # Regression test: Python treats False == 0, but boolean False is a valid answer, not empty/nil
+    assert decide({"type": "boolean", "answer": False}, conf=0.8, threshold=0.5) is True
+    assert decide({"type": "boolean", "answer": True}, conf=0.8, threshold=0.5) is True
+    ans = final_answer({"type": "boolean", "answer": False}, conf=0.8, threshold=0.5)
+    assert ans == {"type": "boolean", "answer": False}
+

@@ -7,7 +7,17 @@ wins (execution-based self-consistency).
 """
 import re
 import threading
+import weakref
 from collections import Counter
+
+# Validation heuristics – not business rules, so they live here as named constants
+_MIN_DATED_RATE = 0.95        # min share of rows with a non-NULL order_date
+_MAX_DUP_RATE = 0.01          # max share of exact-duplicate rows (join explosion guard)
+_MAX_NULL_PRODUCT_RATE = 0.02 # max share of NULL product_name on item lines
+_MAX_MULTI_DATE_RATE = 0.02   # max share of order_ids spanning multiple dates
+_MAX_ADJ_AS_ITEM_RATE = 0.005 # max share of valid 'adjust' lines carrying an item name
+_MAX_WALKIN_RATE = 0.05       # a customer owning >5% of orders and 10x any other → walk-in label
+_MAX_ORPHAN_PAY_RATE = 0.05   # max share of payments with no matching order
 
 VIEW_SYSTEM = """You map ONE shop's raw tables (DuckDB) to a canonical sales table. Read README, SCHEMA and RULEBOOK carefully: they say which table holds the sales, which column is the order id, the date, the quantity, the line amount, the status.
 Write ONE read-only DuckDB SELECT (WITH allowed) returning one row per sold line (one row per order or ticket if the shop records no lines), with exactly these columns:
@@ -91,42 +101,41 @@ def build(db, sql, prefix="v_"):
         round(sum(amount) FILTER (WHERE is_valid AND {REV})), count(DISTINCT order_id) FILTER (WHERE is_cancelled),
         count(DISTINCT order_id) FILTER (WHERE is_returned), avg(CAST(order_date IS NOT NULL AS INT)),
         count(*) FILTER (WHERE line_kind IS NULL OR line_kind NOT IN ('item', 'service', 'adjust')) FROM {prefix}sales_all""").fetchone()
-    if not rows or not rev or rev <= 0 or dated < 0.95 or bad:
+    if not rows or not rev or rev <= 0 or dated < _MIN_DATED_RATE or bad:
         raise ValueError(f"unusable view: rows={rows} revenue={rev} share of rows with order_date={dated:.2f} rows with invalid line_kind={bad}")
     dup = rows - db.execute(f"SELECT count(*) FROM (SELECT DISTINCT * FROM {prefix}sales_all)").fetchone()[0]
-    if dup > 0.01 * rows:
+    if dup > _MAX_DUP_RATE * rows:
         raise ValueError(f"{dup} lines are exact copies: a join duplicates lines; join each lookup table on a unique key (one row per key)")
     nul = db.execute(f"SELECT avg(CAST(product_name IS NULL AS INT)) FROM {prefix}sales_all WHERE line_kind = 'item'").fetchone()[0] or 0
-    if 0.02 < nul < 1:
+    if _MAX_NULL_PRODUCT_RATE < nul < 1:
         raise ValueError(f"product_name is NULL on {nul:.0%} of item lines: keep the line's own name when the catalog has no match")
     multi = db.execute(f"SELECT avg(CAST(n > 1 AS INT)) FROM (SELECT count(DISTINCT order_date) AS n FROM {prefix}sales_all GROUP BY order_id)").fetchone()[0]
-    if multi > 0.02:
+    if multi > _MAX_MULTI_DATE_RATE:
         raise ValueError(f"order_id is not unique per order: {multi:.0%} of order_ids span several dates; build a unique id")
     adj = db.execute(f"""SELECT count(*) FROM {prefix}sales_all WHERE is_valid AND line_kind = 'adjust'
         AND product_name IN (SELECT product_name FROM {prefix}sales_all WHERE line_kind = 'item')""").fetchone()[0]
-    if adj > 0.005 * rows:
+    if adj > _MAX_ADJ_AS_ITEM_RATE * rows:
         raise ValueError(f"{adj} lines of valid orders are 'adjust' but carry a product name that is sold as an item: "
                          "adjust is only for voucher / points / order-discount / non-revenue fee lines, a discounted product line is an item")
     top = db.execute(f"""SELECT any_value(customer_name), count(*) AS n FROM {prefix}orders WHERE customer_key IS NOT NULL
         GROUP BY customer_key ORDER BY n DESC LIMIT 2""").fetchall()
     nord = db.execute(f"SELECT count(*) FROM {prefix}orders").fetchone()[0]
-    if top and top[0][1] > 0.05 * nord and top[0][1] > 10 * (top[1][1] if len(top) > 1 else 0):
+    if top and top[0][1] > _MAX_WALKIN_RATE * nord and top[0][1] > 10 * (top[1][1] if len(top) > 1 else 0):
         raise ValueError(f"customer_name '{top[0][0]}' is on {top[0][1] / nord:.0%} of valid orders, over 10x any other customer: that is the walk-in label; "
                          "map every spelling of it to NULL, comparing lower(trim(name))")
     return rows, orders, rev, ncan, nret
 
 
-_raw = {}
+_raw: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 
 
 def raw_values(db):
     cols = tuple(db.execute("SELECT table_name, column_name FROM information_schema.columns WHERE data_type = 'VARCHAR' AND table_name <> 'calendar' "
                             "AND NOT starts_with(table_name, 'v_') AND NOT starts_with(table_name, '_cand_') ORDER BY 1, 2").fetchall())
-    key = (id(db), cols)
-    if key not in _raw:
-        _raw[key] = {str(x[0]).strip().lower() for tab, col in cols
-                     for x in db.execute(f'SELECT DISTINCT "{col}" FROM "{tab}" WHERE "{col}" IS NOT NULL LIMIT 50000').fetchall()}
-    return _raw[key]
+    if db not in _raw or _raw[db][0] != cols:
+        _raw[db] = (cols, {str(x[0]).strip().lower() for tab, col in cols
+                           for x in db.execute(f'SELECT DISTINCT "{col}" FROM "{tab}" WHERE "{col}" IS NOT NULL LIMIT 50000').fetchall()})
+    return _raw[db][1]
 
 
 def missed_names(db, prefix, where, limit=4):

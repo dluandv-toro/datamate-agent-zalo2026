@@ -20,6 +20,10 @@ CORE_TABLE_KEYWORDS = (
     "customer", "thuoc", "gia", "price", "lo", "batch", "kho", "stock"
 )
 
+# Adaptive pruning thresholds (number of tables that get full/brief/signature treatment per pass)
+_PASS2_FULL_TOP = 8   # Pass 2: top N tables keep sample values; rest get column-only listing
+_PASS3_FULL_TOP = 5   # Pass 3: top N tables keep brief column listing; rest become one-line signatures
+
 
 def is_system_or_empty_table(table_info: dict) -> bool:
     """Detect if table is an internal DB artifact or completely empty without schema value."""
@@ -94,8 +98,8 @@ def compact_schema_text(meta: dict, max_chars: int = 12000, max_distinct: int = 
 
     # Pass 2: Keep samples only for top core tables; omit samples for secondary tables
     lines = []
-    top_core = tables_sorted[:8]
-    secondary = tables_sorted[8:]
+    top_core = tables_sorted[:_PASS2_FULL_TOP]
+    secondary = tables_sorted[_PASS2_FULL_TOP:]
     for t in top_core:
         lines.extend(render_table_schema(t, sample_limit=3, show_samples=True))
     for t in secondary:
@@ -109,7 +113,7 @@ def compact_schema_text(meta: dict, max_chars: int = 12000, max_distinct: int = 
     for i, t in enumerate(tables_sorted):
         t_name = quote(t["name"])
         rows = t.get("rows", 0)
-        if i < 5:
+        if i < _PASS3_FULL_TOP:
             # Top 5 core tables keep brief column listings
             lines.extend(render_table_schema(t, sample_limit=2, show_samples=True))
         else:

@@ -218,7 +218,8 @@ class Pipeline:
 
     def sample(self, shop, todo, chats, is_behind):
         a, eng, half, systems, bank = self.a, self.engine, self.half, self.systems, self.bank
-        budget = a.context - a.max_tokens - 64
+        PROMPT_OVERHEAD = 64   # chat-template framing tokens (BOS, role tags, etc.)
+        budget = a.context - a.max_tokens - PROMPT_OVERHEAD
         fits = [max(eng.n_tokens(c) for c in cs) <= budget for cs in chats]
         sp = eng.params(n=half, temperature=a.temperature, top_p=0.95, max_tokens=a.max_tokens, seed=a.seed)
         batch = [c for cs, f in zip(chats, fits) if f for c in cs]
@@ -293,6 +294,7 @@ class Pipeline:
         self.draft_views(loaded, t0)
         self.draft_debts(loaded, t0)
         results, n_repair = {}, 0
+        (a.output / "logs").mkdir(parents=True, exist_ok=True)
         tr = (a.output / "trace.jsonl").open("w", encoding="utf-8")
         for b, (db, meta) in loaded.items():
             tb = time.time()

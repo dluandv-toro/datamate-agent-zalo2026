@@ -2,6 +2,7 @@
 import argparse
 import json
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from .ingest import load_business
@@ -22,7 +23,7 @@ def parse_args(argv=None):
     p.add_argument("--limit", type=int, help="Optional limit on number of questions")
     p.add_argument("--tp", type=int, default=1, help="Tensor parallel degree")
     p.add_argument("--gpu-mem", type=float, default=0.9, help="vLLM GPU memory utilization")
-    p.add_argument("--quant", default="awq", help="Quantization method (awq, gptq, None)")
+    p.add_argument("--quant", default=None, help="Quantization method (awq, gptq, None). Default: None (auto-detect from model config)")
     p.add_argument("--context", type=int, default=16384, help="Max model context length")
     p.add_argument("--hide-raw", action="store_true", default=True, help="Hide raw tables once views are drafted")
     p.add_argument("--notes", action="store_true", help="Prefill short reasoning notes before SQL")
@@ -56,8 +57,15 @@ def main(argv=None):
     qs, shops = load_questions(a)
     print(f"Loaded {len(qs)} questions across {len(shops)} shops. Initializing pipeline...", flush=True)
 
-    # Ingest shops in background while model engine initializes
-    future = run_in_background(lambda: {b: load_business(a.data, b, canon=a.canon_names) for b in shops})
+    # Ingest shops in parallel (up to 4 threads) while model engine initializes.
+    # ThreadPoolExecutor is safe here because load_business is I/O-bound (file reads + DuckDB in-memory).
+    def load_all():
+        workers = min(len(shops), 4)
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            futures = {b: ex.submit(load_business, a.data, b, canon=a.canon_names) for b in shops}
+            return {b: futures[b].result() for b in shops}
+
+    future = run_in_background(load_all)
     eng = Engine(
         a.model,
         tp=a.tp,

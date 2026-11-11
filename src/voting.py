@@ -56,7 +56,14 @@ def vote(preds, k):
 def decide(ans, conf, threshold):
     v = ans.get("answer")
     zeros = isinstance(v, list) and v and all(isinstance(x, (int, float)) and not isinstance(x, bool) and x == 0 for x in v)
-    nil = v in (0, [], None) or zeros or (ans["type"] == "table" and not ans["answer"].get("rows"))
+    # Use explicit None / empty-list / numeric-zero checks to avoid False==0 in Python
+    nil = (
+        v is None
+        or v == []
+        or (isinstance(v, (int, float)) and not isinstance(v, bool) and v == 0)
+        or zeros
+        or (ans["type"] == "table" and not ans["answer"].get("rows"))
+    )
     return conf >= threshold and ans["type"] not in ("unanswerable", "abstain") and not (nil and ans["type"] != "boolean")
 
 
