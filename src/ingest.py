@@ -64,9 +64,8 @@ def to_dates(t, year=None):
             p["year"] = year
         p = p.dropna(subset=["day", "month"])
         if len(p):
-            cols = ["year", "month", "day", "hour", "minute", "second"]
-            p_num = p.reindex(columns=cols).apply(pd.to_numeric, errors="coerce").fillna(0).astype(int)
-            out.loc[p.index] = out.loc[p.index].fillna(pd.to_datetime(p_num, errors="coerce"))
+            p = p[["year", "month", "day", "hour", "minute", "second"]].fillna(0).astype(int)
+            out.loc[p.index] = out.loc[p.index].fillna(pd.to_datetime(p, errors="coerce"))
     serial = t.str.fullmatch(r"[3-6]\d{4}(\.0+)?").fillna(False)
     if serial.any():
         out.loc[serial] = pd.Timestamp("1899-12-30") + pd.to_timedelta(t[serial].astype(float).astype(int), unit="D")
