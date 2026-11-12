@@ -3,10 +3,10 @@
 # Inference entrypoint script
 set -euo pipefail
 
-MODEL="${1:-Qwen/Qwen3-14B-AWQ}"
+MODEL="${1:-Qwen/Qwen3.5-9B}"
 DATA_DIR="${2:-data/public_test}"
 OUTPUT_DIR="${3:-output}"
-QUANT="${4:-awq}"
+QUANT="${4:-fp8}"
 K="${5:-8}"
 
 echo "=========================================================="
@@ -27,9 +27,9 @@ python -m src.predict \
     --quant "${QUANT}" \
     --k "${K}" \
     --think-k 4 \
-    --view-think 4096 \
-    --think-budget 8192 \
-    --context 32768 \
+    --view-think 6144 \
+    --think-budget 12288 \
+    --context 40960 \
     --max-tokens 2048 \
     --threshold 0.55 \
     --notes \
