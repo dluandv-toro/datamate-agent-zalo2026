@@ -1,0 +1,89 @@
+"""Unit tests for date/period hints and question-shape grain hints."""
+from datetime import date, timedelta
+
+from src.hints import date_anchors, grain_hints, period_hints
+
+
+# ---------------------------------------------------------------------------
+# date_anchors
+# ---------------------------------------------------------------------------
+
+def test_date_anchors_today():
+    text = date_anchors("2025-06-15")
+    assert "2025-06-15" in text
+    assert "today" in text
+    assert "yesterday" in text
+
+
+def test_date_anchors_quarter():
+    text = date_anchors("2025-06-15")
+    assert "Q2" in text
+    assert "2025-04-01" in text  # Q2 start
+
+
+def test_date_anchors_last_7_30():
+    text = date_anchors("2025-06-15")
+    assert "last 7 days" in text
+    assert "last 30 days" in text
+
+
+# ---------------------------------------------------------------------------
+# period_hints
+# ---------------------------------------------------------------------------
+
+def test_period_hints_month():
+    hints = period_hints("Tháng 3/2025 bán được bao nhiêu?", "2025-06-15")
+    assert any("2025-03-01" in h for h in hints)
+    assert any("2025-04-01" in h for h in hints)
+
+
+def test_period_hints_quarter():
+    hints = period_hints("Quý 1 năm 2025 doanh thu?", "2025-06-15")
+    assert any("2025-01-01" in h for h in hints)
+
+
+def test_period_hints_year():
+    hints = period_hints("Năm 2024 bán bao nhiêu?", "2025-06-15")
+    assert any("2024-01-01" in h for h in hints)
+
+
+def test_period_hints_n_days():
+    hints = period_hints("30 ngày gần nhất bán được bao nhiêu?", "2025-06-15")
+    assert any("30 ngày" in h for h in hints)
+
+
+def test_period_hints_n_days_ke_tu():
+    hints = period_hints("7 ngày kể từ 10/3/2025 bán được bao nhiêu và 7 ngày trước đó?", "2025-06-15")
+    assert any("7 ngày kể từ" in h for h in hints)
+    assert any("trước" in h for h in hints)
+
+
+def test_period_hints_no_duplicates():
+    hints = period_hints("Tháng 3/2025 và tháng 3/2025", "2025-06-15")
+    assert len(hints) == len(set(hints))
+
+
+# ---------------------------------------------------------------------------
+# grain_hints
+# ---------------------------------------------------------------------------
+
+def test_grain_hints_count_days():
+    hints = grain_hints("Có bao nhiêu ngày bán trên 10 triệu?")
+    assert any("GRAIN" in h for h in hints)
+
+
+def test_grain_hints_profit():
+    hints = grain_hints("Lãi gộp tháng này là bao nhiêu?")
+    assert any("PROFIT" in h for h in hints)
+
+
+def test_grain_hints_trips():
+    hints = grain_hints("Có bao nhiêu lượt giao hàng tháng này?")
+    assert any("DELIVERY TRIPS" in h for h in hints)
+
+
+def test_grain_hints_no_false_positive():
+    # Normal revenue question should produce no grain hints
+    hints = grain_hints("Tháng này bán được bao nhiêu tiền?")
+    assert not any("GRAIN" in h for h in hints)
+    assert not any("PROFIT" in h for h in hints)
