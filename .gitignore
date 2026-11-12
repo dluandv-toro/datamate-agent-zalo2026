@@ -32,3 +32,6 @@ models/
 .idea/
 .DS_Store
 Thumbs.db
+
+# AGENTS
+CONTEXT.md
