@@ -5,14 +5,10 @@ Bộ đáp án **nội bộ**, tính từ `public_test.zip` được cung cấp 
 ## Có gì trong gói?
 
 - `groundtruth_dev_001_006.jsonl`: đủ **551 câu**, gồm câu hỏi, đáp án, SQL, trạng thái, kế hoạch tính.
-- `by_business/dev_00N.jsonl`: các câu tách theo doanh nghiệp.
 - `reference_answers.jsonl`: cùng đáp án ở định dạng `id/type/answer` theo rulebook; `unanswerable` dùng `reason` thay `answer`. Không tự động nộp file này lên cuộc thi.
-- `dev_001.sqlite` … `dev_006.sqlite`: database chuẩn hóa để chạy các SQL đi kèm.
 - `sql/dev_00N.sql`: tập truy vấn có chú thích ID và câu hỏi.
-- `unanswerable.md`: các câu không đủ thông tin và lý do.
 - `validation_report.json`: kết quả đối chiếu và kiểm tra.
-- `source_metadata/`: câu hỏi thuộc 6 shop, lịch, rulebook và README từng shop.
-- `source_manifest.json`: SHA-256 của dữ liệu gốc dùng để tính.
+
 
 **531 câu có kết quả tính toán; 20 câu `unanswerable`. Không còn câu bị bỏ trống vì lỗi chạy SQL.**
 
