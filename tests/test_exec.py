@@ -94,4 +94,67 @@ def test_to_answer_rejects_empty_and_null_tables():
     }
 
 
+def test_debts_draft_unclosed_think_uses_non_prefill_followup():
+    from types import SimpleNamespace
+    import duckdb
+    from src import debts
+
+    con = duckdb.connect()
+    con.execute(
+        "CREATE TABLE raw_orders AS SELECT 'O1' AS order_id, DATE '2026-01-01' AS order_date, "
+        "'C1' AS customer_id, 'Khach A' AS customer_name, 100.0 AS total_due, "
+        "false AS is_cancelled, false AS no_debt, true AS is_credit"
+    )
+    con.execute(
+        "CREATE TABLE raw_payments AS SELECT 'O1' AS order_id, DATE '2026-01-02' AS pay_date, 40.0 AS amount"
+    )
+
+    calls = []
+
+    def fake_chat(chats, params, thinking=False, **kw):
+        calls.append({"chats": chats, "params": params, "thinking": thinking, "kw": kw})
+        if len(calls) == 1:
+            return [SimpleNamespace(outputs=[SimpleNamespace(text="<think>\nStep 1: analyze schema")])]
+        return [
+            SimpleNamespace(
+                outputs=[
+                    SimpleNamespace(
+                        text=(
+                            "```sql\nSELECT order_id, order_date, customer_id, customer_name, "
+                            "total_due, is_cancelled, no_debt, is_credit FROM raw_orders\n```\n"
+                            "```sql\nSELECT order_id, pay_date, amount FROM raw_payments\n```"
+                        )
+                    )
+                ]
+            )
+        ]
+
+    res = debts.draft(
+        fake_chat,
+        lambda **kw: kw,
+        {"shop_a": (con, {"readme": "test"})},
+        "RULE",
+        lambda m: "schema",
+        k=1,
+        think=512,
+        repairs=1,
+        seed=42,
+    )
+
+    assert len(calls) == 2
+    assert calls[0]["thinking"] is True and not calls[0]["kw"].get("prefill")
+    assert calls[1]["thinking"] is False and not calls[1]["kw"].get("prefill")
+    followup_msgs = calls[1]["chats"][0]
+    assert followup_msgs[-2]["role"] == "assistant"
+    assert "<think>" not in followup_msgs[-2]["content"]
+    assert "</think>" not in followup_msgs[-2]["content"]
+    assert followup_msgs[-1]["role"] == "user"
+    texts, checked = res["shop_a"]
+    assert "</think>" in texts[0]
+    fp, sqls = checked[0]
+    assert fp == (1, 100, 1, 40, 1, 100)
+    assert isinstance(sqls, tuple) and len(sqls) == 2
+
+
+
 

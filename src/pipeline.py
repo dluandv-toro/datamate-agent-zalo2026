@@ -109,16 +109,28 @@ class Pipeline:
                 unclosed = [(b, j) for b in shops for j in range(len(texts[b])) if "</think>" not in texts[b][j]]
                 if unclosed:
                     fchats = [
-                        vchat_of[b] + [{"role": "assistant", "content": "<think>\n" + texts[b][j].removeprefix("<think>").lstrip("\n") + "\n</think>\n```sql\n"}]
+                        vchat_of[b]
+                        + [
+                            {
+                                "role": "assistant",
+                                "content": texts[b][j].replace("<think>", "").replace("</think>", "").strip()[-4000:]
+                                or "(analysis truncated)",
+                            },
+                            {
+                                "role": "user",
+                                "content": "Your analysis hit the token limit. Now output ONLY the final DuckDB SELECT query in one ```sql``` block based on your analysis above.",
+                            },
+                        ]
                         for b, j in unclosed
                     ]
                     fouts = eng.chat(
                         fchats,
                         eng.params(n=1, temperature=0.0, max_tokens=2048, seed=seed),
-                        thinking=False, prefill=True,
+                        thinking=False,
                     )
                     for (b, j), fo in zip(unclosed, fouts):
-                        texts[b][j] = "<think>\n" + texts[b][j].removeprefix("<think>").lstrip("\n") + "\n</think>\n```sql\n" + fo.outputs[0].text
+                        thought = texts[b][j].removeprefix("<think>").lstrip("\n")
+                        texts[b][j] = "<think>\n" + thought + "\n</think>\n" + fo.outputs[0].text
             checked = {b: views.check(loaded[b][0], ts) for b, ts in texts.items()}
             convo = {
                 (b, j): vchat_of[b] + [{"role": "assistant", "content": (texts[b][j].split("</think>")[-1].strip() if "</think>" in texts[b][j] else (texts[b][j].strip() if not a.view_think and "<think>" not in texts[b][j] else "```sql\n-- truncated\n```"))}]

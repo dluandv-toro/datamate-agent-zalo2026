@@ -219,10 +219,13 @@ def draft(
                 + [
                     {
                         "role": "assistant",
-                        "content": "<think>\n"
-                        + texts[b][j].removeprefix("<think>").lstrip("\n")
-                        + "\n</think>\n",
-                    }
+                        "content": texts[b][j].replace("<think>", "").replace("</think>", "").strip()[-4000:]
+                        or "(analysis truncated)",
+                    },
+                    {
+                        "role": "user",
+                        "content": "Your analysis hit the token limit. Now output ONLY the two ```sql``` blocks (orders then payments) or NONE based on your analysis above.",
+                    },
                 ]
                 for b, j in unclosed
             ]
@@ -230,15 +233,10 @@ def draft(
                 fchats,
                 sampling(n=1, temperature=0, max_tokens=2048, seed=seed),
                 False,
-                prefill=True,
             )
             for (b, j), fo in zip(unclosed, fouts):
-                texts[b][j] = (
-                    "<think>\n"
-                    + texts[b][j].removeprefix("<think>").lstrip("\n")
-                    + "\n</think>\n"
-                    + fo.outputs[0].text
-                )
+                thought = texts[b][j].removeprefix("<think>").lstrip("\n")
+                texts[b][j] = "<think>\n" + thought + "\n</think>\n" + fo.outputs[0].text
     checked = {b: check(shops[b][0], ts) for b, ts in texts.items()}
     conv = {}
     for _ in range(repairs):

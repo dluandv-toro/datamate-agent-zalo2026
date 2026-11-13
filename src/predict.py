@@ -79,7 +79,7 @@ def parse_args(argv=None):
     p.add_argument(
         "--view-think",
         type=int,
-        default=3072,
+        default=4096,
         help="Thinking token budget for view drafting",
     )
     p.add_argument(
