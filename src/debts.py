@@ -8,8 +8,6 @@ via DuckDB macros debt_at(date), debt_new(start, end), and debt_repaid(start, en
 import re
 import threading
 
-from .utils import force_close_unclosed
-
 DEBT_SYSTEM = """You map ONE shop's raw tables (DuckDB) to two canonical debt tables. Read README, SCHEMA and the RULEBOOK section on debts: they say which table holds the orders, what a customer owes on an order, and where payments are recorded.
 If the shop records no customer debts and no payments at all, answer with the single word NONE.
 Otherwise write two read-only DuckDB SELECTs (WITH allowed), each in its own ```sql``` block, orders first.
@@ -30,7 +28,7 @@ Second SELECT, one row per payment a customer made for one order, with exactly t
   amount        the money paid in that payment, positive
 
 Rules: use only tables/columns listed in SCHEMA, always double-quoted. Keep cancelled and excluded orders: flag them, do not filter them out. Line tables must be reduced to one row per order. Do not take a stored "still owing" column as total_due when payments are recorded: debts at earlier days are computed from the payments.
-Keep thinking concise (~500-800 words in short bullet points; never write full SQL drafts inside thinking), then answer with the two ```sql``` blocks (or NONE)."""
+Think briefly, then answer with the two ```sql``` blocks."""
 
 CUSTOMER = "coalesce(customer_id, nullif(regexp_replace(replace(strip_accents(lower(customer_name)), 'đ', 'd'), '[^a-z0-9]', '', 'g'), ''))"
 
@@ -201,7 +199,7 @@ def draft(
             temperature=temperature,
             top_p=0.95,
             top_k=20,
-            max_tokens=think + 3072,
+            max_tokens=think + 2048,
             seed=seed,
             **sp_kw,
         ),
@@ -209,16 +207,38 @@ def draft(
     )
     texts = {b: [x.text for x in o.outputs] for b, o in zip(chats, outs)}
     if think > 0:
-        force_close_unclosed(
-            chats,
-            texts,
-            lambda fchats: chat(
+        unclosed = [
+            (b, j)
+            for b in chats
+            for j in range(len(texts[b]))
+            if "</think>" not in texts[b][j]
+        ]
+        if unclosed:
+            fchats = [
+                chats[b]
+                + [
+                    {
+                        "role": "assistant",
+                        "content": "<think>\n"
+                        + texts[b][j].removeprefix("<think>").lstrip("\n")
+                        + "\n</think>\n",
+                    }
+                ]
+                for b, j in unclosed
+            ]
+            fouts = chat(
                 fchats,
                 sampling(n=1, temperature=0, max_tokens=2048, seed=seed),
                 False,
-            ),
-            "Output ONLY the two ```sql``` blocks (or NONE) now, based on your analysis notes",
-        )
+                prefill=True,
+            )
+            for (b, j), fo in zip(unclosed, fouts):
+                texts[b][j] = (
+                    "<think>\n"
+                    + texts[b][j].removeprefix("<think>").lstrip("\n")
+                    + "\n</think>\n"
+                    + fo.outputs[0].text
+                )
     checked = {b: check(shops[b][0], ts) for b, ts in texts.items()}
     conv = {}
     for _ in range(repairs):
