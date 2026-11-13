@@ -5,6 +5,7 @@ orders that can carry a debt, and payments. Generic SQL derives the debt of ever
 via DuckDB macros debt_at(date), debt_new(start, end), and debt_repaid(start, end).
 """
 
+import ast
 import re
 import threading
 
@@ -30,7 +31,11 @@ Second SELECT, one row per payment a customer made for one order, with exactly t
 Rules: use only tables/columns listed in SCHEMA, always double-quoted. Keep cancelled and excluded orders: flag them, do not filter them out. Line tables must be reduced to one row per order. Do not take a stored "still owing" column as total_due when payments are recorded: debts at earlier days are computed from the payments.
 Think briefly, then answer with the two ```sql``` blocks."""
 
-CUSTOMER = "coalesce(customer_id, nullif(regexp_replace(replace(strip_accents(lower(customer_name)), 'đ', 'd'), '[^a-z0-9]', '', 'g'), ''))"
+CUSTOMER = (
+    "coalesce(customer_id, "
+    "nullif(regexp_replace(replace(strip_accents(lower(regexp_replace(customer_name, '[+]?[0-9][0-9[:space:].()-]{7,}[0-9]', '', 'g'))), 'đ', 'd'), '[^a-z0-9]', '', 'g'), ''), "
+    "nullif(regexp_replace(replace(strip_accents(lower(customer_name)), 'đ', 'd'), '[^a-z0-9]', '', 'g'), ''))"
+)
 
 
 def parse(text):
@@ -285,24 +290,42 @@ def draft(
     return {b: (texts[b], checked[b]) for b in chats}
 
 
+def _outcome_key(fp):
+    if fp is None or fp in ("None", "none"):
+        return None if fp != "none" else "none"
+    if isinstance(fp, str):
+        try:
+            fp = ast.literal_eval(fp)
+        except Exception:
+            return fp
+    return tuple(fp[-2:]) if isinstance(fp, (tuple, list)) and len(fp) >= 2 else fp
+
+
 def pick(checked):
-    fps = {}
+    groups = {}
     for fp, sqls in checked:
-        if fp:
-            fps.setdefault(fp, []).append(sqls)
-    if not fps:
-        return None, 0
-    best = max(
-        (v for k, v in fps.items() if k != "none"), key=len, default=fps.get("none")
-    )
-    return best[0], len(best)
+        if fp is None or fp == "none":
+            continue
+        k = _outcome_key(fp)
+        groups.setdefault(k, []).append((fp, sqls))
+    if not groups:
+        nones = [sqls for fp, sqls in checked if fp == "none"]
+        return (nones[0], len(nones)) if nones else (None, 0)
+    best_group = max(groups.values(), key=len)
+    exact = {}
+    for fp, sqls in best_group:
+        exact.setdefault(fp, []).append(sqls)
+    rep_sqls = max(exact.values(), key=len)[0]
+    return rep_sqls, len(best_group)
 
 
 def accept(checked, n, k):
-    fps = {str(c) for c in checked if str(c) not in ("None", "none")}
-    return n * 4 >= k or (
-        n >= 1 and len(fps) == 1 and "none" not in {str(c) for c in checked}
-    )
+    keys = [_outcome_key(c) for c in checked]
+    n_none = sum(1 for x in keys if x == "none")
+    outcomes = {x for x in keys if x not in (None, "none")}
+    if not outcomes or n <= n_none:
+        return False
+    return n * 4 >= k or (n >= 2 and len(outcomes) == 1) or (n >= 1 and len(outcomes) == 1 and n_none == 0)
 
 
 def describe(n, k):

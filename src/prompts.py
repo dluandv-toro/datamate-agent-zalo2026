@@ -20,10 +20,10 @@ TYPE: <number|percent|string|date|boolean|list|table|unanswerable>
 _SQL_COMMON = """
 SQL rules:
 - Use only tables/columns listed in SCHEMA, always double-quoted: "Thành tiền". String literals in single quotes.
-- Sales tables are often one row per order line: count orders with COUNT(DISTINCT <order id>); count days, customers, products at their own grain with COUNT(DISTINCT ...). Any event (delivery trip, visit, receipt) is counted the same way: COUNT(DISTINCT <the columns that identify one event>), e.g. COUNT(DISTINCT (order id, trip no)) when the rulebook counts each trip of each order. Quantities: SUM the quantity column, never count rows.
-- Exclude a WHOLE order when it is cancelled or has any returned line if the rule says so (order id NOT IN (...)). Revenue = SUM of line amounts (after line discounts), not the order total after order-level discount.
-- Names (products, customers, groups) may differ in case/spaces: compare and group with lower(trim(regexp_replace(x, '\\s+', ' ', 'g'))). Walk-in customers (khách lẻ, kl, lẻ, vãng lai, blank) are not customers: exclude them from customer counts and rankings.
-- Use the DATE ANCHORS given; never CURRENT_DATE. Dates: col >= DATE 'a' AND col < DATE 'b' (b exclusive). hôm qua is ONE day. Quarter Q = months 3Q-2..3Q. In Vietnamese, T1..T12 (e.g. T4/2026) ALWAYS means month 1..12 (tháng 1..12), NEVER quarter (quarters are Q1..Q4 or quý 1..4). Filter by the date of the event asked (order date for sales, payment date for payments, import date for imports). Slang: hnay = hôm nay, hqua/bữa qua = hôm qua, dthu = doanh thu, bnhiu/bao nhiu = bao nhiêu.
+- Sales tables are often one row per order line: count orders with COUNT(DISTINCT <order id>); count days, customers, products at their own grain with COUNT(DISTINCT ...). Any event (delivery trip, visit, receipt) is counted the same way: COUNT(DISTINCT <the columns that identify one event>), e.g. COUNT(DISTINCT (order id, trip no)) when the rulebook counts each trip of each order. Quantities: SUM the quantity column, never count rows. If joining an order-level/companion table (trade-in, fee, installment) to sales, join v_orders (one row per order) or GROUP BY order_id first — never join directly to multi-line sales rows.
+- Exclude a WHOLE order when it is cancelled or has any returned line if the rule says so (order id NOT IN (...)). Revenue = SUM of line amounts (after line discounts), not the order total after order-level discount. Combine independent sources (imports vs sales, sales profit vs expenses) via separate scalar subqueries or UNION ALL, NEVER FULL OUTER JOIN on unrelated tables. On raw/companion tables with no period or 'tới nay', still filter date <= today (or JOIN v_orders USING (order_id) when order-linked).
+- Names (products, customers, groups) may differ in case/spaces: compare and group with lower(trim(regexp_replace(x, '\\s+', ' ', 'g'))). On free-text fields (addresses, notes, descriptions), match with replace(strip_accents(lower(col)), 'đ', 'd') LIKE '%...%'. Walk-in customers (khách lẻ, kl, lẻ, vãng lai, blank) are not customers: exclude them from customer counts and rankings.
+- Use the DATE ANCHORS given; never CURRENT_DATE. Dates: col >= DATE 'a' AND col < DATE 'b' (b exclusive). hôm qua is ONE day. Never compare strftime(...) to DATE (cast column to DATE). In generate_series(a, b), cast bounds to BIGINT (`CAST(n AS BIGINT)`), never DOUBLE. Quarter Q = months 3Q-2..3Q. In Vietnamese, T1..T12 (e.g. T4/2026) ALWAYS means month 1..12 (tháng 1..12), NEVER quarter (quarters are Q1..Q4 or quý 1..4). Filter by the date of the event asked (order date for sales, payment date for payments, import date for imports). Slang: hnay = hôm nay, hqua/bữa qua = hôm qua, dthu = doanh thu, bnhiu/bao nhiu = bao nhiêu, đh/o đờ = đơn hàng.
 - Units come from unit columns and conversion tables only, never from numbers inside product names.
 - "trả bằng / trả qua / trả tiền mặt / thanh toán bằng" names how an order was PAID (payment method), not a return.
 - Status flags (BOOLEAN, when present): "_huy" / "_tra" = this row's status or note is cancelled / returned; "_don_huy" / "_don_tra" = some line of the same order is. Filter status with these flags (e.g. NOT "_don_huy" AND NOT "_don_tra" to drop whole cancelled/returned orders), not by matching status text.
@@ -32,7 +32,7 @@ SQL rules:
 - percent = ROUND(100.0 * part / total, 2). Change "tăng/giảm bao nhiêu %" = ROUND(100.0 * (new - old) / old, 2), negative when it fell. Money = ROUND(x) to whole VND. Other averages ROUND(x, 2).
 - A day or month answer is TYPE date (never string): strftime(d, '%Y-%m-%d'), or '%Y-%m' when the question asks which month. boolean: a SQL boolean.
 - Names: return the name exactly as stored in the data.
-- unanswerable is rare: use it only if NO table/column holds the needed information, or the asked period lies completely outside the date range shown in SCHEMA. A period inside the data range with no matching rows is an answer (0 or empty), not unanswerable. Then write TYPE: unanswerable and SELECT 1."""
+- unanswerable is rare: use it only if NO table/column holds the needed information, or the asked period lies completely outside the date range shown in SCHEMA. Check README and SCHEMA columns carefully: if the question asks about a subjective/qualitative trait, external fact, or metric/attribute absent from this shop (e.g. inventory stock/cost/expiry, address, gender, payment method, cancel/return reason when not recorded), output TYPE: unanswerable rather than guessing or inventing a proxy. A period inside the data range with no matching rows is an answer (0 or empty), not unanswerable. Then write TYPE: unanswerable and SELECT 1."""
 
 # --- SYSTEM: Primary prompt — teaches canonical status classification + view usage ---
 SYSTEM = (_HOW + """
@@ -52,6 +52,7 @@ NOTES = "Notes:\n-"
 
 SLANG = {
     "hqua": "hôm qua", "hnay": "hôm nay", "hnao": "hôm nào", "bqua": "bữa qua", "dthu": "doanh thu",
+    "đh": "đơn hàng", "dh": "đơn hàng", "od": "đơn hàng", "hđ": "hóa đơn", "hd": "hóa đơn",
     "bnhiu": "bao nhiêu", "bn": "bao nhiêu", "bnh": "bao nhiêu", "sl": "số lượng", "sp": "sản phẩm", "kh": "khách hàng",
     "ko": "không", "k": "không", "dc": "được", "đc": "được", "tg": "thời gian", "nv": "nhân viên", "ncc": "nhà cung cấp",
     "th": "tháng", "thg": "tháng", "z": "vậy", "mik": "mình", "mk": "mình", "j": "gì",
@@ -74,8 +75,10 @@ def money_gloss(question):
 def chat(system, biz_ctx, q, shots=""):
     hits = q.get("_hits", [])
     periods = q.get("_periods", [])
-    words = re.findall(r"\w+", q["question"].lower())
-    gloss = [f"{w} = {SLANG[w]}" for w in dict.fromkeys(words) if w in SLANG] + money_gloss(q["question"])
+    ql = q["question"].lower()
+    words = re.findall(r"\w+", ql)
+    phrase_gloss = ["o đờ = đơn hàng"] if re.search(r"\bo\s*đờ\b", ql) else []
+    gloss = [f"{w} = {SLANG[w]}" for w in dict.fromkeys(words) if w in SLANG] + phrase_gloss + money_gloss(q["question"])
     user = (biz_ctx + "\n\nDATE ANCHORS:\n" + date_anchors(q["as_of_date"])
             + "".join("\n" + p for p in periods)
             + ("\n\nVALUES MATCHING THE QUESTION:\n" + "\n".join(hits) if hits else "")
@@ -100,6 +103,10 @@ def repair_hint(err):
         return "The question asks for one value: aggregate, or ORDER BY ... LIMIT 1 for a top-1 question; use TYPE list/table if it asks for several.\n"
     if "must appear in the GROUP BY clause" in err:
         return "A column outside every aggregate must be in GROUP BY: put the whole per-row expression inside the aggregate, e.g. SUM(amount * \"rate %\" / 100), or add that column to GROUP BY.\n"
+    if "Ambiguous reference" in err:
+        return "Qualify every column in joined queries with its table alias (e.g. s.\"col\", c.\"col\").\n"
+    if "generate_series" in err or "strftime" in err and "DATE" in err:
+        return "In generate_series(a, b), cast bounds with CAST(... AS BIGINT); for dates, compare CAST(col AS DATE) instead of strftime(...).\n"
     if "not found in FROM clause" in err:
         return "Use only the columns SCHEMA lists for each table, double-quoted; a column of another table needs a JOIN on its key.\n"
     return ""

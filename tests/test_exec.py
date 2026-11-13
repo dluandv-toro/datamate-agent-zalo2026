@@ -156,5 +156,45 @@ def test_debts_draft_unclosed_think_uses_non_prefill_followup():
     assert isinstance(sqls, tuple) and len(sqls) == 2
 
 
+def test_vote_number_vs_percent_tiebreak_and_exec_guards():
+    import duckdb
+    from src.sqlexec import execute
+
+    preds = [
+        {"type": "number", "answer": 33},
+        {"type": "percent", "answer": 33},
+    ]
+    assert vote(preds, 2, question="huy bnhiu don")[0]["type"] == "number"
+    assert vote(preds, 2, question="ti le don huy la bao nhieu %")[0]["type"] == "percent"
+
+    con = duckdb.connect()
+    con.execute("CREATE TABLE sotay_chiphi AS SELECT DATE '2026-06-01' AS ngay, 1000 AS tien")
+    with pytest.raises(ValueError, match="percentage"):
+        execute(con, "TYPE: percent\n```sql\nSELECT 1.83\n```", question="Tháng này hủy bao nhiêu đơn?")
+    assert execute(con, "TYPE: percent\n```sql\nSELECT 1.83\n```", question="Tỉ lệ đơn hủy chiếm bao nhiêu %?") == {"type": "percent", "answer": 1.83}
+    with pytest.raises(ValueError, match="expenses"):
+        execute(con, "TYPE: number\n```sql\nSELECT 100 - (SELECT SUM(tien) FROM sotay_chiphi)\n```", question="Tháng 6 lãi gộp bao nhiêu?")
+
+
+def test_debts_pick_clusters_outcome_and_accept_ignores_stray_none():
+    from src import debts
+
+    checked = [
+        ((62839, 1000, 10, 100, 42, 1752626), ("s1a", "p1a")),
+        ((62839, 1000, 10, 100, 42, 1752626), ("s1b", "p1b")),
+        ((62839, 1000, 10, 100, 42, 1752626), ("s1c", "p1c")),
+        ((61282, 990, 10, 100, 42, 1752626), ("s2", "p2")),
+        ("none", None),
+        *[(None, "err")] * 11,
+    ]
+    rep, dn = debts.pick(checked)
+    assert dn == 4 and rep == ("s1a", "p1a")
+    assert debts.accept([fp for fp, _ in checked], dn, 16) is True
+
+    mostly_none = [("none", None)] * 14 + [((10, 100, 1, 10, 1, 50), ("s", "p"))] * 2
+    _, dn2 = debts.pick(mostly_none)
+    assert debts.accept([fp for fp, _ in mostly_none], dn2, 16) is False
+
+
 
 

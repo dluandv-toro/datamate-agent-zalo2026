@@ -16,8 +16,14 @@ def test_number_exact():
     assert answers_match({"type": "number", "answer": 350000}, {"type": "number", "answer": 350000})
 
 
+def test_number_exact_default_rejects_1pct():
+    assert not answers_match({"type": "number", "answer": 350000}, {"type": "number", "answer": 350001})
+    assert not answers_match({"type": "number", "answer": 15000000}, {"type": "number", "answer": 15000010})
+    assert answers_match({"type": "number", "answer": 350000.0000001}, {"type": "number", "answer": 350000})
+
+
 def test_number_within_1pct_tolerance():
-    assert answers_match({"type": "number", "answer": 350000}, {"type": "number", "answer": 353499})
+    assert answers_match({"type": "number", "answer": 350000}, {"type": "number", "answer": 353499}, rtol=0.01)
 
 
 def test_number_outside_tolerance():

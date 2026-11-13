@@ -38,7 +38,7 @@ def parse_args(argv=None):
     p.add_argument(
         "--threshold",
         type=float,
-        default=0.5,
+        default=0.55,
         help="Minimum consensus threshold to answer (else abstain)",
     )
     p.add_argument(
@@ -90,7 +90,7 @@ def parse_args(argv=None):
     p.add_argument(
         "--repairs",
         type=int,
-        default=2,
+        default=3,
         help="Greedy error repair turns per failed SQL sample",
     )
     p.add_argument("--lora", type=Path, help="Optional LoRA adapter path")

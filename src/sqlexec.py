@@ -6,7 +6,7 @@ import threading
 from datetime import date, datetime
 from decimal import Decimal, ROUND_HALF_UP
 
-from .hints import DEBT_WORDS
+from .hints import DEBT_WORDS, GROSS_PROFIT, NET_PROFIT, PERCENT_CUE
 from .utils import norm
 
 DEBT_CALL = re.compile(r"debt_(at|new|repaid)\s*\(")
@@ -93,7 +93,6 @@ def to_answer(kind, names, rows):
 
 
 CHANGE = re.compile(r"(?:^|_)(?:tang|giam(?!_(?:dau|gia|can|beo|mo|sot))|thay_doi|hon_hay_kem|cao_hay_thap|len_xuong|tang_truong|chenh_lech)(?:_|$)")
-GROSS = re.compile(r"(?:^|_)(?:lai_gop|loi_nhuan_gop|lai_go)(?:_|$)")
 
 
 def has_debt_layer(db):
@@ -112,9 +111,15 @@ def execute(db, text, question=""):
     if not sql or not re.match(r"(?is)\s*(with|select|from)\b", sql) or re.search(r"(?i)\b(insert|update|delete|create|drop|alter|copy|attach|detach|install|load|pragma|export|import|read_csv|read_parquet|read_json|read_blob|parquet_scan|scan_csv|glob)\b", sql):
         raise ValueError("need one read-only SELECT query in ```sql``` (no write or file-reading operations)")
     sql = re.sub(r'"(%[^"]*)"', r"'\1'", sql)
-    if kind == "percent" and CHANGE.search(norm(question)) and "-" not in re.sub(r"'[^']*'", "", sql):
+    qn = norm(question) if question else ""
+    if kind == "percent" and question.strip() and not (PERCENT_CUE.search(question) or PERCENT_CUE.search(qn)):
+        raise ValueError("this question does not ask for a percentage (TYPE: percent); use TYPE: number for counts, quantities or money")
+    if kind == "percent" and CHANGE.search(qn) and "-" not in re.sub(r"'[^']*'", "", sql):
         raise ValueError("a change in % is ROUND(100.0 * (new - old) / old, 2), negative when it fell; this query has no subtraction")
-    if DEBT_WORDS.search(norm(question)) and not DEBT_CALL.search(sql) and has_debt_layer(db):
+    is_gross = bool(GROSS_PROFIT.search(qn) and not NET_PROFIT.search(qn))
+    if is_gross and re.search(r"(?i)(?:chi_?phi|expense|so_?chi)", re.sub(r"'[^']*'", "", sql)):
+        raise ValueError("gross profit (lãi gộp) is sales revenue minus product cost of goods sold only; do NOT subtract operating expenses (chi phí)")
+    if DEBT_WORDS.search(qn) and not DEBT_CALL.search(sql) and has_debt_layer(db):
         raise ValueError("this shop has the debt layer: answer a debt question with its macros, debt_at(DATE 'X') for what is owed at the end of a day, "
                          "debt_new(DATE 'A', DATE 'B') for new debt and debt_repaid(DATE 'A', DATE 'B') for repayments in a period (see DEBTS), not from the raw tables")
     names, rows = run_sql(db, sql.rstrip(";"))
@@ -125,7 +130,7 @@ def execute(db, text, question=""):
         ans = f"{m[2]}-{int(m[1]):02d}"
     if kind == "string" and re.fullmatch(r"\d{4}-\d{2}(-\d{2})?", ans):
         kind = "date"
-    if kind == "number" and isinstance(ans, (int, float)) and ans < 0 and GROSS.search(norm(question)):
+    if kind == "number" and isinstance(ans, (int, float)) and ans < 0 and is_gross:
         raise ValueError(f"gross profit {ans} < 0 is implausible: cost on sale line is for ONE SALE UNIT, so multiply it "
                          "by the quantity in that sale unit, not by base-unit quantity, and do not subtract purchases or expenses")
     if kind == "percent" and isinstance(ans, (int, float)) and abs(ans) > 1000:

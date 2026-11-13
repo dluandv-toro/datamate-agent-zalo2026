@@ -93,9 +93,10 @@ def to_number(t):
 
 
 ORDER_ID = r"(^|_)(ma|so|id)_?(don|hd|hoa_don|phieu|bill|ct|chung_tu|giao_dich)|^(ma|so)_?(dh|hd)$|^(hd|hoa_don|don_hang|don_so|so_don|order_?id|bill|stt)$"
-STATUS_COL = r"(^|_)(trang_?thai|tinh_?trang|status|xu_?ly|ghi_?chu)"
+STATUS_COL = r"(^|_)(trang_?thai|tinh_?trang|tien_?do|tt_?don|status|xu_?ly)"
+NOTE_COL = r"(^|_)(ghi_?chu|note|chu_?thich)"
 CANCELLED = r"(?:^|_)(?:huy|cancel\w*|khong_giao_duoc)(?:_|$)"
-RETURNED = r"(?:^|_)(?:tra_hang|tra_lai|tra_ve|doi_tra|hoan_tra|hoan_hang|return\w*)(?:_|$)|khach_(?:mang_)?tra$"
+RETURNED = r"(?:^|_)(?:tra_hang|tra_ve|doi_tra|hoan_tra|hoan_hang|hang_tra_ve|return\w*)(?:_|$)|(?:^|(?<!kiem)_)(?:tra_lai|khach_(?:mang_)?tra(?:_hang|_lai)?)(?:_|$)"
 NOTE_ROW = re.compile(r"(?i)^\s*(ghi chú|ghi chu|tổng|tong cong|cộng|total)\b")
 
 
@@ -158,8 +159,10 @@ def prepare(df, year=None):
                 df[c] = df[c].fillna(g[c].transform("first"))
         df = df.drop_duplicates()  # Rulebook §8: identical lines of the same order are an export error, count once
     df = df.dropna(how="all", subset=[c for c in df.columns if not str(c).startswith("_")] or None)
-    # Status classes as flags
-    for c in [c for c in df.columns if re.search(STATUS_COL, ckey(c)) and df[c].dtype == "string"]:
+    # Status classes as flags (prefer dedicated status columns over notes per rulebook)
+    scols = [c for c in df.columns if re.search(STATUS_COL, ckey(c)) and df[c].dtype == "string"]
+    ncols = [c for c in df.columns if c not in scols and re.search(NOTE_COL, ckey(c)) and df[c].dtype == "string"]
+    for c in scols + ncols:
         k = df[c].map(lambda v: norm(v) if isinstance(v, str) else "")
         huy, tra = k.str.contains(CANCELLED), k.str.contains(RETURNED)
         if huy.any() or tra.any():

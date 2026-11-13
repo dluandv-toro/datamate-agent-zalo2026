@@ -28,7 +28,7 @@ Write ONE read-only DuckDB SELECT (WITH allowed) returning one row per sold line
   product_group product group / category of the item (nhóm hàng, loại, danh mục) from the line or the catalog, NULL if none
   product_name  item / service name of the line (full name from a product catalog when the line only has a code or abbreviation), NULL if none
   qty           quantity sold on the line in the item's BASE UNIT (đơn vị cơ bản): a column already holding the converted quantity if the line table has one, otherwise the recorded quantity times the factor for the line's unit from the conversion table, catalog or README; an item with one unit keeps the recorded quantity
-  unit          base unit of qty, NULL if none
+  unit          base unit of qty (use the catalog/conversion base unit whenever qty is in base units — NEVER copy a large sale unit like 'thùng' alongside an already-converted base qty), NULL if none
   amount        line revenue in VND after line-level discounts, before order-level vouchers, without VAT/shipping
   customer_id   customer code / member card id when the shop records one (mã khách, mã thẻ ...), NULL otherwise and for walk-ins
   customer_name customer name; NULL for walk-in customers (khách lẻ, kl, lẻ, vãng lai, blank), matched in any case/spacing: lower(trim(x)) IN ('khách lẻ', ...)
@@ -36,7 +36,7 @@ Write ONE read-only DuckDB SELECT (WITH allowed) returning one row per sold line
   is_cancelled  BOOLEAN, this line/order is cancelled per the rulebook (hủy/huỷ, không giao được ...)
   is_returned   BOOLEAN, this line/order is returned per the rulebook (trả hàng, đổi trả, hoàn, khách trả lại ..., also partial)
   line_kind     'item' (goods), 'service' (a fee line the rulebook counts in revenue, e.g. labour, service charge / phí phục vụ) or 'adjust' (voucher, points, discount line, shipping fee and other lines the rulebook keeps out of revenue); decide each fee by the rulebook, not by its name
-Rules: use only tables/columns listed in SCHEMA, always double-quoted. Join header and line tables only on the order id. Join a catalog on every way a line can name the item, since one book often mixes them: its code or abbreviation, and its full name, compared as lower(trim(regexp_replace(x, '\\s+', ' ', 'g'))), never duplicating lines, and keep the line's own name/code when the catalog has no match: coalesce(catalog name, line name). A name written with a placeholder in the README ('Dùng <n> điểm') is a pattern: match it with LIKE ('Dùng % điểm'), never literally. Read status from the status column, or from a note column when there is none; check every listed status VALUE and classify each one. Keep every row: do NOT filter out cancelled, returned or adjust lines; flag them. If the amount is not stored, compute it (qty * unit price - line discount).
+Rules: use only tables/columns listed in SCHEMA, always double-quoted; qualify columns with table aliases when joining tables. Join header and line tables only on the order id. Join ALL catalog rows (never filter active-only flags like 'Đang kinh doanh = True' in the catalog CTE — discontinued items still need their catalog code, group, name and base unit) on every way a line can name the item, since one book often mixes them: its code or abbreviation, and its full name, compared as lower(trim(regexp_replace(x, '\\s+', ' ', 'g'))), never duplicating lines, and keep the line's own name/code when the catalog has no match: coalesce(catalog name, line name). A name written with a placeholder in the README ('Dùng <n> điểm') is a pattern: match it with LIKE ('Dùng % điểm'), never literally. Read status from the status column, or from a note column when there is none; check every listed status VALUE and classify each one. Keep every row: do NOT filter out cancelled, returned or adjust lines; flag them. If the amount is not stored, compute it (qty * unit price - line discount).
 Think briefly, then answer with the SQL in one ```sql``` block."""
 
 COLS = """CAST(order_id AS VARCHAR) AS order_id, CAST(order_date AS DATE) AS order_date, CAST(order_ts AS TIMESTAMP) AS order_ts,
@@ -89,6 +89,7 @@ def build(db, sql, prefix="v_"):
         WITH src AS ({sql}), t0 AS (SELECT {COLS} FROM src),
         t1 AS (SELECT * REPLACE (coalesce(
             CASE WHEN lower(trim(customer_id)) = lower(trim(customer_name)) THEN NULL ELSE customer_id END,
+            nullif(regexp_replace(replace(strip_accents(lower(regexp_replace(customer_name, '[+]?[0-9][0-9[:space:].()-]{{7,}}[0-9]', '', 'g'))), 'đ', 'd'), '[^a-z0-9]', '', 'g'), ''),
             nullif(regexp_replace(replace(strip_accents(lower(customer_name)), 'đ', 'd'), '[^a-z0-9]', '', 'g'), '')
         ) AS customer_id) FROM t0),
         t AS (SELECT * EXCLUDE (customer_id, customer_name), customer_id AS customer_key,
@@ -209,11 +210,22 @@ def split_test(db, prefix):
                          "Multiply by a unit's factor only the lines recorded in that unit (match the conversion table on the item AND on the line's unit), times 1 for lines already in the base unit")
 
 
+def unit_test(db, prefix):
+    rows = db.execute(f"""WITH t AS (SELECT product_name p, lower(trim(unit)) u, SUM(amount) / NULLIF(SUM(qty), 0) price FROM {prefix}sales_all
+        WHERE line_kind = 'item' AND qty > 0 AND amount > 0 AND product_name IS NOT NULL AND unit IS NOT NULL GROUP BY 1, 2 HAVING COUNT(*) >= 3)
+        SELECT p, MAX(price) / MIN(price) r FROM t WHERE price > 0 GROUP BY p HAVING COUNT(*) >= 2 ORDER BY r""").fetchall()
+    if len(rows) >= 2 and rows[len(rows) // 2][1] < 1.2:
+        med, p = rows[len(rows) // 2][1], rows[-1][0]
+        raise ValueError(f"on {len(rows)} items (e.g. '{p}'), different units in 'unit' have nearly the same price per qty ({med:.2f}x): "
+                         "qty is already in ONE base unit, so 'unit' must also be the catalog/conversion base unit (never the raw line's large unit)")
+
+
 def tests(db, prefix, sql):
     catalog_test(db, prefix)
     time_test(db, prefix, sql)
     split_test(db, prefix)
     qty_test(db, prefix)
+    unit_test(db, prefix)
 
 
 def check(db, texts):

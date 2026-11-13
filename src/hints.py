@@ -14,11 +14,11 @@ def date_anchors(as_of):
     pm_same = pm1.replace(day=min(d.day, pm_end.day))
     nxt = lambda x: x + timedelta(days=1)
     return "\n".join([
-        f"today (hôm nay, bữa nay, hnay) = {d} ({['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][d.weekday()]}); half-open end = {nxt(d)}",
+        f"today (hôm nay, bữa nay, hnay) = {d} ({['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][d.weekday()]}) = [{d}, {nxt(d)})",
         f"the data may go on after today; those later rows have not happened yet (rulebook), so a question naming no period covers the data up to and including today ({d}); a named period keeps its own window; cancel/return status is the order's recorded status",
         f"yesterday (hôm qua, bữa qua, hqua) = {d - timedelta(days=1)} = [{d - timedelta(days=1)}, {d})",
         f"this week (tuần này) = [{mon}, {nxt(d)}); last week (tuần trước, tuần rồi) = [{mon - timedelta(days=7)}, {mon})",
-        f"this month (tháng này) = [{m1}, {nxt(d)}); last month same days = [{pm1}, {nxt(pm_same)}); whole last month = [{pm1}, {m1})",
+        f"this month (tháng này) = [{m1}, {nxt(d)}); last month same days = [{pm1}, {nxt(pm_same)}); whole last month = [{pm1}, {m1}) — compare 'tháng này' vs 'tháng trước' using last month same days [{pm1}, {nxt(pm_same)}) unless 'cả tháng trước / nguyên tháng trước' is asked",
         f"year to date (từ đầu năm) = [{d.replace(month=1, day=1)}, {nxt(d)})",
         *(f"quarters of {y}: " + "; ".join(f"Q{i} (quý {i}) = [{y}-{3*i-2:02d}-01, {y + (i == 4)}-{(3*i+1) % 12 or 12:02d}-01)" for i in range(1, 5))
           for y in (d.year - 1, d.year)),
@@ -121,6 +121,14 @@ def period_hints(question, as_of, db=None):
         if re.search(r"(?:^|_)truoc(?=_|$)", t[k.end():]):
             out.append(f"{n} ngày ngay trước {x} = [{x - timedelta(days=n)}, {x})")
 
+    for d1, m1, y1, d2, m2, y2 in re.findall(r"(?:^|_)tu_(?:ngay_)?(\d{1,2})_(\d{1,2})_(\d{4})_(?:den|toi)_het_(?:ngay_)?(\d{1,2})_(\d{1,2})_(\d{4})(?=_|$)", t):
+        try:
+            a, b = date(int(y1), int(m1), int(d1)), date(int(y2), int(m2), int(d2))
+            if a <= b:
+                out.append(f"từ {a} đến hết {b} (inclusive) = [{a}, {b + timedelta(days=1)})")
+        except ValueError:
+            pass
+
     return list(dict.fromkeys(out))
 
 
@@ -129,7 +137,9 @@ THRESHOLD = re.compile(r"tro_l|tro_xuong|(?:^|_)(?:tren|duoi|it_nhat|vuot|qua)_\
 PRICE_UP = re.compile(r"(?:^|_)(?:len_gia|tang_gia|doi_gia|len_\d)")
 N_DAYS = re.compile(r"(?:^|_)\d{1,3}_ngay")
 DAY_MONTH = re.compile(r"(?:^|_)\d{1,2}_\d{1,2}(?:_\d{4})?(?=_|$)")
-PROFIT = re.compile(r"(?:^|_)(?:lai_gop|loi_gop|lai_rong|loi_rong|loi_that|lai_that|loi_nhuan|tru_chi_phi)(?:_|$)")
+GROSS_PROFIT = re.compile(r"(?:^|_)(?:lai_gop|loi_gop|loi_nhuan_gop)(?:_|$)")
+NET_PROFIT = re.compile(r"(?:^|_)(?:lai_rong|loi_rong|loi_that|lai_that|tru_chi_phi|loi_nhuan_rong)(?:_|$)")
+PERCENT_CUE = re.compile(r"%|(?:^|_)(?:phan_tr\w*|ti_le|ty_le|ti_trong|ty_trong|ty_suat|ti_suat|chiem|bien_loi|chiet_khau|lai_suat|giam_gia|tang_truong)(?:_|$)")
 TRIPS = re.compile(r"(?:^|_)(?:dot|luot|chuyen)_(?:\w+_)?(?:giao|hang)(?:_|$)|giao_(?:\w+_){0,3}(?:may|bao_nhieu|bn|bnhiu|bao_nhiu)_(?:dot|luot|chuyen)(?:_|$)")
 LOT = re.compile(r"het_han(?:_|$)|han_dung(?!_(?:hom|bua|ngay|ky))|han_su_dung|(?:^|_)hsd(?:_|$)|(?:^|_)lo_(?:hang|ton|thuoc|gan|sap|con|nao|co)(?:_|$)")
 ORDER_PAY = re.compile(r"(?:^|_)(?:khach_phai_tra|khach_tra(?!_(?:hang|lai|ve|sp|do|thuoc))|tien_bot|duoc_bot|thu_may_cu|tro_gia)(?:_|$)")
@@ -149,24 +159,34 @@ def lot_hint(question, meta):
             "links in their own subquery GROUP BY lot before joining them to the lot, and keep stock > 0 (and expiry >= today for 'not expired') BEFORE taking MIN(expiry)."]
 
 
-def grain_hints(question):
+def grain_hints(question, meta=None):
     t, out = norm(question), []
     if COUNT_DAYS.search(t) and THRESHOLD.search(t + question):
         out.append("GRAIN: count DAYS, not orders: total the amount per day (GROUP BY the date), then count the days whose daily total meets the condition.")
     if PRICE_UP.search(t) and N_DAYS.search(t) and not DAY_MONTH.search(t):
         out.append("PRICE INCREASE DATE D is not given: in a CTE take D from the price table = the first date the item's price became the new price, "
-                   "higher than its price right before; then compare quantity sold in [D, D + N days) with [D - N days, D).")
-    if PROFIT.search(t):
-        out.append("PROFIT (rulebook): gross profit = revenue of valid sale lines - SUM(quantity in the SALE unit * cost recorded on the sale line), line by line: "
-                   "that cost is per sale unit (the unit of the unit price), so never multiply it by a base-unit quantity (qty of v_sales); "
-                   "net profit / lời thật of a month = its gross profit - SUM of every expense row dated in that month.")
+                   "higher than its price right before; then compare quantity sold in [D, D + INTERVAL 'N days') (strictly N days via INTERVAL, NEVER '1 month') with [D - INTERVAL 'N days', D).")
+    if GROSS_PROFIT.search(t) and not NET_PROFIT.search(t):
+        out.append("GROSS PROFIT (lãi gộp, rulebook): revenue of valid sale lines - SUM(quantity in the SALE unit * cost recorded on the sale line), line by line: "
+                   "that cost is per sale unit (the unit of the unit price), so never multiply it by a base-unit quantity (qty of v_sales). "
+                   "Do NOT subtract operating expenses (chi phí) when computing gross profit.")
+    elif NET_PROFIT.search(t) or re.search(r"(?:^|_)loi_nhuan(?:_|$)", t):
+        out.append("NET PROFIT (lãi ròng / lời thật, rulebook): gross profit (revenue minus sale-line COGS) minus SUM(expenses) dated in the period. "
+                   "Compute sales gross profit and SUM(expenses) in SEPARATE scalar subqueries or CTEs — NEVER LEFT JOIN expenses onto daily sales (zero-sale days still have expenses).")
     if TRIPS.search(t):
         out.append("DELIVERY TRIPS (rulebook): each trip (đợt, 'Lượt giao') of each order counts once: COUNT(DISTINCT (order id, trip number)) over the delivery log rows dated in the period.")
     if ORDER_PAY.search(t):
-        out.append("ORDER PAYABLE GRAIN (rulebook): columns like 'Khách trả' / 'Khách phải trả' / 'Bớt' / 'Thu máy cũ' are order-level amounts on valid sales orders (not debt tables). "
-                   "If the table has multiple lines per order (sharing order_id or (_sheet, STT)), those order-level values repeat on every line — deduplicate per order (GROUP BY order_id or (_sheet, STT) with MAX(...)) before summing or averaging.")
+        out.append("ORDER PAYABLE GRAIN (rulebook): columns/tables like 'Khách trả' / 'Khách phải trả' / 'Bớt' / 'Thu máy cũ' are order-level amounts on valid sales orders (not debt tables). "
+                   "Always filter via JOIN v_orders USING (order_id) (or order_date <= today and valid status), and deduplicate per order before summing — never join an order-level table directly to multi-line sales rows without GROUP BY order_id.")
     if PHONE_LINE.search(t):
         out.append("PRODUCT LINE ('dòng máy', rulebook): 'dòng máy' means the phone model line before storage capacity (e.g. REGEXP_REPLACE(product_name, '\\s+\\d+\\s*(?:GB|TB).*$', '', 'i')), excluding accessories ('phụ kiện').")
+    elif meta and re.search(r"(?:^|_)(?:may|dien_thoai|thiet_bi|model|dong)(?:_|$)", t):
+        has_dev_acc = any(
+            any("phu_kien" in ckey(str(v)) for v in (c[3] if isinstance(c[3], list) else []))
+            for tab in meta.get("tables", []) for c in tab.get("columns", [])
+        )
+        if has_dev_acc:
+            out.append("DEVICE vs ACCESSORY FILTER: this shop separates main devices from accessories ('Phụ kiện'); when matching a model family, also check product group/category or exclude accessory rows so accessories named after that model are not mixed in.")
     if WORKER_JOIN.search(t):
         out.append("WORKER NAME JOIN (rulebook): repair logs may store short/given worker names ('An', 'a An', 'A.An') while the staff list stores full names ('Đàm Lan An'). "
                    "Match on the last word of both names (lower(regexp_extract(staff_col, '[^.\\s]+$')) = lower(regexp_extract(full_name_col, '\\S+$'))).")
@@ -193,4 +213,4 @@ DEBT_WORDS = re.compile(r"(?:^|_)(?:no|nowj|cong_no|mua_chiu|ghi_no)(?:_|$)")
 
 
 def question_hints(question, as_of, db, meta):
-    return period_hints(question, as_of, db) + grain_hints(question) + lot_hint(question, meta)
+    return period_hints(question, as_of, db) + grain_hints(question, meta) + lot_hint(question, meta)

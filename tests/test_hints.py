@@ -107,3 +107,17 @@ def test_grain_hints_no_false_positive():
     hints = grain_hints("Tháng này bán được bao nhiêu tiền?")
     assert not any("GRAIN" in h for h in hints)
     assert not any("PROFIT" in h for h in hints)
+
+
+def test_date_anchors_today_has_explicit_interval_and_gross_net_split():
+    anc = date_anchors("2026-07-12")
+    today_line = [ln for ln in anc.splitlines() if ln.startswith("today")][0]
+    assert "half-open end" not in today_line
+    assert "[2026-07-12, 2026-07-13)" in today_line
+    assert "last month same days" in anc
+
+    gross = grain_hints("Lãi gộp tháng 6 bao nhiêu?")
+    net = grain_hints("Lãi ròng tháng 10 bao nhiêu?")
+    assert any("GROSS PROFIT" in h and "Do NOT subtract operating expenses" in h for h in gross)
+    assert any("NET PROFIT" in h and "NEVER LEFT JOIN expenses" in h for h in net)
+    assert any("[2026-09-14, 2027-01-13)" in h for h in period_hints("từ 14/09/2026 đến hết 12/01/2027", "2026-09-14"))

@@ -96,9 +96,11 @@ class Pipeline:
         if a.views != "llm" or not drafted or eng is None:
             return
 
-        def view_round(shops, seed):
+        def view_round(shops, seed, retry_notes=None):
             vchats = [[{"role": "system", "content": views.VIEW_SYSTEM + "\n\nRULEBOOK:\n" + self.rulebook},
-                       {"role": "user", "content": "README:\n" + loaded[b][1]["readme"] + "\n\nSCHEMA:\n" + schema_text(loaded[b][1])}] for b in shops]
+                       {"role": "user", "content": "README:\n" + loaded[b][1]["readme"] + "\n\nSCHEMA:\n" + schema_text(loaded[b][1])
+                        + (f"\n\nPREVIOUS ATTEMPT ERRORS (fix these in DuckDB SQL):\n{retry_notes[b]}" if retry_notes and retry_notes.get(b) else "")}]
+                      for b in shops]
             sp_kw = {"presence_penalty": 0.8} if a.view_think else {}
             vsp = eng.params(n=a.k, temperature=0.6 if a.view_think else a.temperature, top_p=0.95, top_k=20,
                              max_tokens=a.view_think + 2048, seed=seed, **sp_kw)
@@ -137,7 +139,7 @@ class Pipeline:
                 for b in shops for j in range(len(texts[b]))
             }
             n_fix = 0
-            for _ in range(2):
+            for _ in range(3):
                 fail = [(b, j) for b, c in checked.items() for j, (fp, _) in enumerate(c) if fp is None]
                 if not fail:
                     break
@@ -153,7 +155,12 @@ class Pipeline:
 
         self.vtexts, self.vchecked = view_round(drafted, a.seed)
         if weak := [b for b in drafted if 2 * top_votes(self.vchecked[b]) < a.k]:
-            t2, c2 = view_round(weak, a.seed + 1)
+            retry_notes = {}
+            for b in weak:
+                uniq_errs = list(dict.fromkeys(e.splitlines()[0][:200] for fp, e in self.vchecked[b] if fp is None and e))[:3]
+                if uniq_errs:
+                    retry_notes[b] = "\n".join(f"- {e}" for e in uniq_errs)
+            t2, c2 = view_round(weak, a.seed + 1, retry_notes=retry_notes)
             for b in weak:
                 self.vtexts[b] += t2[b]
                 self.vchecked[b] += c2[b]
@@ -164,7 +171,7 @@ class Pipeline:
         if not a.debt_views or not ddraft or eng is None:
             return
         dround = lambda shops, seed: debts.draft(lambda cs, sp, th, **kw: eng.chat(cs, sp, thinking=th, **kw), eng.SamplingParams,
-                                                 {b: loaded[b] for b in shops}, self.rulebook, schema_text, k=a.k, think=a.view_think, temperature=0.6, repairs=2, seed=seed)
+                                                 {b: loaded[b] for b in shops}, self.rulebook, schema_text, k=a.k, think=a.view_think, temperature=0.6, repairs=3, seed=seed)
         self.dchecked = {b: r[1] for b, r in dround(ddraft, a.seed).items()}
         if weak := [b for b in ddraft if 2 * top_votes(self.dchecked[b]) < a.k]:
             for b, r in dround(weak, a.seed + 1).items():
@@ -302,7 +309,7 @@ class Pipeline:
         behind = is_behind()
         debt_q = [bool(shop.debt) and a.debt_route and bool(DEBT_WORDS.search(norm(q["question"]))) for q in todo]
         if a.think_k and not behind:
-            hard = [i for i, ps in enumerate(preds) if texts[i] and (debt_q[i] or vote(ps, len(ps))[1] < a.think_below)]
+            hard = [i for i, ps in enumerate(preds) if texts[i] and (debt_q[i] or vote(ps, len(ps), todo[i]["question"])[1] < a.think_below)]
             if hard:
                 if n0 > 0:
                     n1 = a.think_k - n0
@@ -324,17 +331,34 @@ class Pipeline:
                         thinking=True, lora=a.lora_thinking,
                     )
                     pair_outs = [(i, [x.text for x in o.outputs]) for i, o in zip(hard, houts)]
+                added = []
                 for i, ts_new in pair_outs:
                     for t in ts_new:
                         if ("</think>" in t or getattr(eng, "supports_thinking", False)) and "<think>" not in t:
                             t = "<think>\n" + t
+                        j = len(texts[i])
                         texts[i].append(t)
-                        try:
-                            preds[i].append(execute(shop.db, t, todo[i]["question"]))
-                            errs[i].append(None)
-                        except Exception as e:
-                            preds[i].append(None)
-                            errs[i].append(str(e)[:400])
+                        added.append((i, j))
+                if unclosed := [(i, j) for i, j in added if "</think>" not in texts[i][j]]:
+                    fchats = [
+                        chats[i][prompt_idx(j)]
+                        + [
+                            {"role": "assistant", "content": texts[i][j].replace("<think>", "").replace("</think>", "").strip()[-4000:] or "(analysis truncated)"},
+                            {"role": "user", "content": "Your analysis hit the token limit. Now output TYPE: and ONE DuckDB ```sql``` query based on your analysis above."},
+                        ]
+                        for i, j in unclosed
+                    ]
+                    fouts = eng.chat(fchats, eng.params(n=1, temperature=0.0, max_tokens=a.max_tokens, seed=a.seed), thinking=False, lora=a.lora_thinking)
+                    for (i, j), fo in zip(unclosed, fouts):
+                        thought = texts[i][j].removeprefix("<think>").lstrip("\n")
+                        texts[i][j] = "<think>\n" + thought + "\n</think>\n" + fo.outputs[0].text
+                for i, j in added:
+                    try:
+                        preds[i].append(execute(shop.db, texts[i][j], todo[i]["question"]))
+                        errs[i].append(None)
+                    except Exception as e:
+                        preds[i].append(None)
+                        errs[i].append(str(e)[:400])
                 n_repair += self._repair(shop, todo, chats, texts, preds, errs,
                                          [(i, j) for i in hard for j in range(2 * half, len(texts[i])) if preds[i][j] is None and "</think>" in texts[i][j]], prompt_idx)
         pools = [debt_pool(ts, 2 * half, dq) if a.debt_route else list(range(len(ts))) for ts, dq in zip(texts, debt_q)]
@@ -344,7 +368,7 @@ class Pipeline:
         out = []
         for q, ps, pool in zip(todo, preds, pools):
             voters = [ps[j] for j in pool]
-            ans, conf = vote(voters, len(voters))
+            ans, conf = vote(voters, len(voters), q["question"])
             out.append((final_answer(ans, conf, self.a.threshold, q["_oor"], self.a.answer_unanswerable), ans, conf))
         return out
 

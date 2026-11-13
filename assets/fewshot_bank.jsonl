@@ -1192,3 +1192,10 @@
 {"id": "q_72df5c2143bd", "business_id": "biz_117", "question": "thang 2/2025 xe da giao tong cong may dot hang", "type": "number", "sql": "SELECT COUNT(DISTINCT (\"Mã bill\", \"Lượt giao\"))\nFROM \"sogiaohang\"\nWHERE \"Ngày chở\" >= DATE '2025-02-01' AND \"Ngày chở\" < DATE '2025-03-01'"}
 {"id": "q_82b3c2df8baa", "business_id": "biz_118", "question": "Đếm số đợt giao hàng trong tháng 4/2025.", "type": "number", "sql": "SELECT COUNT(DISTINCT (\"Mã đơn hàng\", \"Lần giao\"))\nFROM \"bang_ke_phieu_giao_hang\"\nWHERE \"Ngày giao hàng\" >= DATE '2025-04-01' AND \"Ngày giao hàng\" < DATE '2025-05-01'"}
 {"id": "q_440545f5b178", "business_id": "biz_118", "question": "cho hỏi tháng 7/2025 có tổng cộng bao nhiu đợt giao hàng z", "type": "number", "sql": "SELECT COUNT(DISTINCT (\"Mã đơn hàng\", \"Lần giao\"))\nFROM \"bang_ke_phieu_giao_hang\"\nWHERE DATE(\"Ngày giao hàng\") >= DATE '2025-07-01'\n  AND DATE(\"Ngày giao hàng\") < DATE '2025-08-01'"}
+{"id": "q_1af6e691fc94", "business_id": "biz_106", "question": "Ai là người lành nghề nhất trong số nhân viên?", "type": "unanswerable", "sql": "SELECT 1"}
+{"id": "q_3ad4ff264376", "business_id": "biz_105", "question": "check giùm khách hay khen nhân viên nào nhất", "type": "unanswerable", "sql": "SELECT 1"}
+{"id": "q_88e1971e99bf", "business_id": "biz_123", "question": "Nhân viên Phùng Thu Trang làm việc có tận tâm với khách không?", "type": "unanswerable", "sql": "SELECT 1"}
+{"id": "q_97049319d8e8", "business_id": "biz_124", "question": "lê phúc đạt có lễ phép, chu đáo với khách hông", "type": "unanswerable", "sql": "SELECT 1"}
+{"id": "q_b2f158b6c3f9", "business_id": "biz_123", "question": "thuốc có hoạt chất nhôm phosphat người lớn nên uống mỗi lần mấy viên", "type": "unanswerable", "sql": "SELECT 1"}
+{"id": "q_d151628a1486", "business_id": "biz_130", "question": "Ai trong cửa hàng đc khách quý mến nhất?", "type": "unanswerable", "sql": "SELECT 1"}
+{"id": "q_f7cbf061f59d", "business_id": "biz_112", "question": "nhân viên nào có tay nghề cao nhất tiệm", "type": "unanswerable", "sql": "SELECT 1"}

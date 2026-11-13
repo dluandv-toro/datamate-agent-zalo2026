@@ -42,8 +42,8 @@ def _fold(v: Any) -> Any:
     return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else v
 
 
-def _num_eq(a: Any, b: Any, rtol: float = 0.01) -> bool:
-    """Compare two numbers with a relative tolerance of 1% (matches official scorer)."""
+def _num_eq(a: Any, b: Any, rtol: float = 1e-9) -> bool:
+    """Compare two numbers with exact floating-point tolerance by default (per rulebook)."""
     if not (isinstance(a, (int, float)) and isinstance(b, (int, float))):
         return False
     if isinstance(a, bool) or isinstance(b, bool):
@@ -51,6 +51,8 @@ def _num_eq(a: Any, b: Any, rtol: float = 0.01) -> bool:
     fa, fb = float(a), float(b)
     if fa == fb == 0:
         return True
+    if rtol <= 1e-5:
+        return math.isclose(fa, fb, rel_tol=rtol, abs_tol=1e-6)
     return abs(fa - fb) <= rtol * max(abs(fa), abs(fb))
 
 
@@ -58,13 +60,13 @@ def _str_eq(a: Any, b: Any) -> bool:
     return _fold(a) == _fold(b)
 
 
-def _list_eq(a: list, b: list) -> bool:
+def _list_eq(a: list, b: list, rtol: float = 1e-9) -> bool:
     if len(a) != len(b):
         return False
-    return all(_val_eq(x, y) for x, y in zip(a, b))
+    return all(_val_eq(x, y, rtol=rtol) for x, y in zip(a, b))
 
 
-def _table_eq(a: dict, b: dict) -> bool:
+def _table_eq(a: dict, b: dict, rtol: float = 1e-9) -> bool:
     ac, bc = a.get("columns", []), b.get("columns", [])
     if not (isinstance(ac, list) and isinstance(bc, list)):
         return False
@@ -80,22 +82,24 @@ def _table_eq(a: dict, b: dict) -> bool:
     an = [_fold(c) for c in ac]
     bn = [_fold(c) for c in bc]
     indices = [an.index(c) for c in bn] if len(set(an)) == len(an) and set(an) == set(bn) else list(range(len(bc)))
-    key_a = lambda r: json.dumps([_fold(r[i]) for i in indices], ensure_ascii=False, default=str, sort_keys=True)
-    key_b = lambda r: json.dumps([_fold(x) for x in r], ensure_ascii=False, default=str, sort_keys=True)
-    return sorted(key_a(r) for r in ar) == sorted(key_b(r) for r in br)
+    aligned_a = [[r[i] for i in indices] for r in ar]
+    row_key = lambda r: json.dumps([_fold(x) for x in r], ensure_ascii=False, default=str, sort_keys=True)
+    sa = sorted(aligned_a, key=row_key)
+    sb = sorted(br, key=row_key)
+    return all(len(ra) == len(rb) and all(_val_eq(x, y, rtol=rtol) for x, y in zip(ra, rb)) for ra, rb in zip(sa, sb))
 
 
-def _val_eq(a: Any, b: Any) -> bool:
+def _val_eq(a: Any, b: Any, rtol: float = 1e-9) -> bool:
     if isinstance(a, bool) and isinstance(b, bool):
         return a == b
     if isinstance(a, (int, float)) and isinstance(b, (int, float)):
-        return _num_eq(a, b)
+        return _num_eq(a, b, rtol=rtol)
     if isinstance(a, str) and isinstance(b, str):
         return _str_eq(a, b)
     return a == b
 
 
-def answers_match(pred: dict, gold: dict) -> bool:
+def answers_match(pred: dict, gold: dict, rtol: float = 1e-9) -> bool:
     """Return True if the prediction matches the gold answer."""
     pt, pa = pred.get("type"), pred.get("answer")
     gt, ga = gold.get("type"), gold.get("answer")
@@ -109,11 +113,11 @@ def answers_match(pred: dict, gold: dict) -> bool:
     if pt != gt:
         # Allow number ↔ percent confusion if values match
         if set([pt, gt]) == {"number", "percent"}:
-            return _num_eq(pa, ga)
+            return _num_eq(pa, ga, rtol=rtol)
         return False
 
     if pt in ("number", "percent"):
-        return _num_eq(pa, ga)
+        return _num_eq(pa, ga, rtol=rtol)
     if pt == "string":
         return _str_eq(pa, ga)
     if pt == "date":
@@ -125,12 +129,12 @@ def answers_match(pred: dict, gold: dict) -> bool:
             return False
         # Lists may also appear as aliases (official scorer checks alias sets)
         aliases_gold = [ga] + gold.get("alias", [])
-        return any(_list_eq(pa, ag) for ag in aliases_gold)
+        return any(_list_eq(pa, ag, rtol=rtol) for ag in aliases_gold)
     if pt == "table":
         if not (isinstance(pa, dict) and isinstance(ga, dict)):
             return False
         aliases_gold = [ga] + gold.get("alias", [])
-        return any(_table_eq(pa, ag) for ag in aliases_gold)
+        return any(_table_eq(pa, ag, rtol=rtol) for ag in aliases_gold)
     return False
 
 
@@ -138,13 +142,14 @@ def answers_match(pred: dict, gold: dict) -> bool:
 # Evaluate
 # ---------------------------------------------------------------------------
 
-def evaluate(submission: Path | str, questions: Path | str, answers: Path | str):
+def evaluate(submission: Path | str, questions: Path | str, answers: Path | str, rtol: float = 1e-9):
     """Compute Penalized Accuracy against a ground-truth answers file.
 
     Args:
         submission: Path to submission.jsonl produced by the pipeline.
         questions:  Path to questions.jsonl (used to get ordered question ids).
         answers:    Path to answers.jsonl (gold labels).
+        rtol:       Relative numeric tolerance (default 1e-9 for exact FP match per rulebook).
 
     Returns:
         (metrics_dict, per_question_list)
@@ -173,7 +178,7 @@ def evaluate(submission: Path | str, questions: Path | str, answers: Path | str)
             abstained += 1
             points = 0
             is_correct = False
-        elif answers_match(pred, g):
+        elif answers_match(pred, g, rtol=rtol):
             correct += 1
             points = 1
             is_correct = True
@@ -260,9 +265,10 @@ def _cli():
     p.add_argument("--questions", type=Path, required=True, help="questions.jsonl")
     p.add_argument("--answers", type=Path, required=True, help="answers.jsonl (ground truth)")
     p.add_argument("--top-n", type=int, default=10, help="Number of wrong answers to show")
+    p.add_argument("--rtol", type=float, default=1e-9, help="Relative tolerance for float comparisons")
     p.add_argument("--json", action="store_true", help="Print metrics as JSON")
     a = p.parse_args()
-    metrics, details = evaluate(a.submission, a.questions, a.answers)
+    metrics, details = evaluate(a.submission, a.questions, a.answers, rtol=a.rtol)
     if a.json:
         print(json.dumps(metrics, indent=2))
     else:

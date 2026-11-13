@@ -38,6 +38,6 @@ python -m src.predict \
     --views llm \
     --debt-views \
     --debt-route \
-    --repairs 2
+    --repairs 3
 
 echo "✅ Inference finished! Results saved to ${OUTPUT_DIR}/submission.jsonl"
