@@ -26,21 +26,52 @@ def date_anchors(as_of):
     ])
 
 
+def _expand_month_lists(question):
+    """Propagate a shared trailing year across month lists, e.g. 'th7, th8, th9/2025'."""
+    pat = re.compile(
+        r"(?i)\b(th[aá]ng|thg|th|t)\s*(\d{1,2}(?:\s*(?:,|và|&)\s*(?:(?:th[aá]ng|thg|th|t)\s*)?\d{1,2})+)\s*(?:[/-]|năm\s*)(20\d\d|\d\d)\b"
+    )
+
+    def repl(m):
+        prefix, body, yr = m.groups()
+        nums = [int(x) for x in re.findall(r"(?:(?:th[aá]ng|thg|th|t)\s*)?(\d{1,2})", body)]
+        if not nums or not all(1 <= n <= 12 for n in nums):
+            return m.group(0)
+        tag = "T" if prefix.lower() == "t" else "tháng "
+        return ", ".join(f"{tag}{n}/{yr}" for n in nums)
+
+    return pat.sub(repl, question)
+
+
 def period_hints(question, as_of, db=None):
-    d, t, out = date.fromisoformat(as_of), norm(question), []
+    q_exp = _expand_month_lists(question)
+    d, t, out = date.fromisoformat(as_of), norm(q_exp), []
     first = lambda y, m: date(y + (m - 1) // 12, (m - 1) % 12 + 1, 1)
 
     def year_of(m_start):
         return d.year if first(d.year, m_start) <= d else d.year - 1
 
+    # Month ranges, e.g. "T3/2026 tới T5/2026", "từ 02/2025 đến 04/2025", "từ th12/2025 đến th2/2026"
+    for m1, y1, m2, y2 in re.findall(
+        r"(?:^|_)(?:tu_)?(?:(?:thang|thg|th|t)_?)?(\d{1,2})_?(20\d{2})_(?:den|toi|qua)_(?:(?:thang|thg|th|t)_?)?(\d{1,2})_?(20\d{2})(?=_|$)",
+        t,
+    ):
+        m1, y1, m2, y2 = int(m1), int(y1), int(m2), int(y2)
+        if 1 <= m1 <= 12 and 1 <= m2 <= 12 and (y1, m1) <= (y2, m2):
+            out.append(f"từ tháng {m1}/{y1} đến tháng {m2}/{y2} = [{first(y1, m1)}, {first(y2, m2 + 1)})")
+
     for m, y, m2, y2 in re.findall(r"(?:^|_)(?:(?:thang_|thg_?|th_?)(\d{1,2})(?:_nam|_)?_?(\d{4}|\d{2})?|t(\d{1,2})_(\d{4}|\d{2}))(?=_|$)", t):
+        is_t_short = bool(m2)
         m, y = int(m or m2), y or y2
         if 1 <= m <= 12:
             y = (int(y) + (2000 if len(y) == 2 else 0)) if y else year_of(m)
-            out.append(f"tháng {m}/{y} = [{first(y, m)}, {first(y, m + 1)})")
+            if is_t_short:
+                out.append(f"T{m}/{y} (tháng {m}/{y}, KHÔNG phải quý) = [{first(y, m)}, {first(y, m + 1)})")
+            else:
+                out.append(f"tháng {m}/{y} = [{first(y, m)}, {first(y, m + 1)})")
 
-    for mt in re.finditer(r"(?<![\d/.-])(\d{1,2}) ?[/-] ?(20\d\d|\d\d)(?![\d/.-])", question):
-        if re.search(r"(?i)(?:^|\W)(?:qu[yý]|q|th[aá]ng|thg|th|t)\s*$", question[:mt.start()]):
+    for mt in re.finditer(r"(?<![\d/.-])(\d{1,2}) ?[/-] ?(20\d\d|\d\d)(?![\d/.-])", q_exp):
+        if re.search(r"(?i)(?:^|\W)(?:qu[yý]|q|th[aá]ng|thg|th|t)\s*$", q_exp[:mt.start()]):
             continue
         m, y = mt.groups()
         m, yy = int(m), int(y)
@@ -101,6 +132,9 @@ DAY_MONTH = re.compile(r"(?:^|_)\d{1,2}_\d{1,2}(?:_\d{4})?(?=_|$)")
 PROFIT = re.compile(r"(?:^|_)(?:lai_gop|loi_gop|lai_rong|loi_rong|loi_that|lai_that|loi_nhuan|tru_chi_phi)(?:_|$)")
 TRIPS = re.compile(r"(?:^|_)(?:dot|luot|chuyen)_(?:\w+_)?(?:giao|hang)(?:_|$)|giao_(?:\w+_){0,3}(?:may|bao_nhieu|bn|bnhiu|bao_nhiu)_(?:dot|luot|chuyen)(?:_|$)")
 LOT = re.compile(r"het_han(?:_|$)|han_dung(?!_(?:hom|bua|ngay|ky))|han_su_dung|(?:^|_)hsd(?:_|$)|(?:^|_)lo_(?:hang|ton|thuoc|gan|sap|con|nao|co)(?:_|$)")
+ORDER_PAY = re.compile(r"(?:^|_)(?:khach_phai_tra|khach_tra(?!_(?:hang|lai|ve|sp|do|thuoc))|tien_bot|duoc_bot|thu_may_cu|tro_gia)(?:_|$)")
+PHONE_LINE = re.compile(r"(?:^|_)dong_(?:may|dien_thoai|dt)(?:_|$)")
+WORKER_JOIN = re.compile(r"(?:^|_)(?:hoa_hong|tho)(?:_|$)")
 
 
 def lot_hint(question, meta):
@@ -128,6 +162,14 @@ def grain_hints(question):
                    "net profit / lời thật of a month = its gross profit - SUM of every expense row dated in that month.")
     if TRIPS.search(t):
         out.append("DELIVERY TRIPS (rulebook): each trip (đợt, 'Lượt giao') of each order counts once: COUNT(DISTINCT (order id, trip number)) over the delivery log rows dated in the period.")
+    if ORDER_PAY.search(t):
+        out.append("ORDER PAYABLE GRAIN (rulebook): columns like 'Khách trả' / 'Khách phải trả' / 'Bớt' / 'Thu máy cũ' are order-level amounts on valid sales orders (not debt tables). "
+                   "If the table has multiple lines per order (sharing order_id or (_sheet, STT)), those order-level values repeat on every line — deduplicate per order (GROUP BY order_id or (_sheet, STT) with MAX(...)) before summing or averaging.")
+    if PHONE_LINE.search(t):
+        out.append("PRODUCT LINE ('dòng máy', rulebook): 'dòng máy' means the phone model line before storage capacity (e.g. REGEXP_REPLACE(product_name, '\\s+\\d+\\s*(?:GB|TB).*$', '', 'i')), excluding accessories ('phụ kiện').")
+    if WORKER_JOIN.search(t):
+        out.append("WORKER NAME JOIN (rulebook): repair logs may store short/given worker names ('An', 'a An', 'A.An') while the staff list stores full names ('Đàm Lan An'). "
+                   "Match on the last word of both names (lower(regexp_extract(staff_col, '[^.\\s]+$')) = lower(regexp_extract(full_name_col, '\\S+$'))).")
     return out
 
 

@@ -55,6 +55,10 @@ def run_sql(db, sql, timeout=20):
 
 def to_answer(kind, names, rows):
     if kind == "table":
+        if not rows:
+            raise ValueError("table is empty (check filters/JOIN keys)")
+        if any(c is None for r in rows for c in r):
+            raise ValueError("a table cell is NULL (check filters/JOIN keys)")
         return {"columns": names, "rows": rows}
     if kind == "list":
         if len(names) == 1:
@@ -115,6 +119,8 @@ def execute(db, text, question=""):
                          "debt_new(DATE 'A', DATE 'B') for new debt and debt_repaid(DATE 'A', DATE 'B') for repayments in a period (see DEBTS), not from the raw tables")
     names, rows = run_sql(db, sql.rstrip(";"))
     ans = to_answer(kind, names, rows)
+    if kind == "list" and len(ans) == 1 and isinstance(ans[0], str) and question.strip() and not re.search(r"(?i)\b(liệt kê|những|các|top|danh sách)\b", question):
+        kind, ans = "string", ans[0]
     if kind == "string" and (m := re.fullmatch(r"(?i)\s*th[aá]ng\s*(\d{1,2})\s*[/-]\s*(\d{4})\s*", ans)) and 1 <= int(m[1]) <= 12:
         ans = f"{m[2]}-{int(m[1]):02d}"
     if kind == "string" and re.fullmatch(r"\d{4}-\d{2}(-\d{2})?", ans):

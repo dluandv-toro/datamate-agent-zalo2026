@@ -63,6 +63,20 @@ def test_period_hints_no_duplicates():
     assert len(hints) == len(set(hints))
 
 
+def test_period_hints_shared_trailing_year_and_t_shorthand():
+    hints = period_hints("Dthu th7, th8, th9/2025 là bao nhiêu?", "2026-08-08")
+    assert any("2025-07-01" in h for h in hints)
+    assert any("2025-08-01" in h for h in hints)
+    assert any("2025-09-01" in h for h in hints)
+    assert not any("2026-07-01" in h for h in hints)
+
+    t_hints = period_hints("T4/2026 có mấy đơn bị huỷ ha?", "2026-08-08")
+    assert any("2026-04-01" in h and "KHÔNG phải quý" in h for h in t_hints)
+
+    r_hints = period_hints("T3/2026 tới T5/2026 bán được bao nhiêu?", "2026-08-08")
+    assert any("[2026-03-01, 2026-06-01)" in h for h in r_hints)
+
+
 # ---------------------------------------------------------------------------
 # grain_hints
 # ---------------------------------------------------------------------------
@@ -80,6 +94,12 @@ def test_grain_hints_profit():
 def test_grain_hints_trips():
     hints = grain_hints("Có bao nhiêu lượt giao hàng tháng này?")
     assert any("DELIVERY TRIPS" in h for h in hints)
+
+
+def test_grain_hints_rulebook_industries():
+    assert any("ORDER PAYABLE GRAIN" in h for h in grain_hints("Tổng khách phải trả sau thu máy cũ là bao nhiêu?"))
+    assert any("PRODUCT LINE" in h for h in grain_hints("Dòng máy nào bán chạy nhất?"))
+    assert any("WORKER NAME JOIN" in h for h in grain_hints("Hoa hồng của thợ tháng 3 là bao nhiêu?"))
 
 
 def test_grain_hints_no_false_positive():

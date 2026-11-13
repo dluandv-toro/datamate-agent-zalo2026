@@ -72,7 +72,10 @@ def qty_test(db, prefix):
 
 
 def parse_select(text):
-    text = text.split("</think>")[-1]
+    if "</think>" in text:
+        text = text.split("</think>")[-1]
+    elif "<think>" in text:
+        raise ValueError("thought cut off before closing </think>")
     s = re.findall(r"```(?:sql)?\s*(.*?)```", text, re.S)
     sql = s[-1].strip().rstrip(";") if s else ""
     if not re.match(r"(?is)\s*(with|select)\b", sql) or re.search(r"(?i)\b(insert|update|delete|create|drop|alter|copy|attach|detach|install|load|pragma|export|import|read_csv|read_parquet|read_json|read_blob|parquet_scan|scan_csv|glob)\b", sql):
@@ -84,7 +87,10 @@ def build(db, sql, prefix="v_"):
     """Materialize the four canonical tables from the model's SELECT."""
     db.execute(f"""CREATE OR REPLACE TABLE {prefix}sales_all AS
         WITH src AS ({sql}), t0 AS (SELECT {COLS} FROM src),
-        t1 AS (SELECT * REPLACE (coalesce(customer_id, nullif(regexp_replace(replace(strip_accents(lower(customer_name)), 'đ', 'd'), '[^a-z0-9]', '', 'g'), '')) AS customer_id) FROM t0),
+        t1 AS (SELECT * REPLACE (coalesce(
+            CASE WHEN lower(trim(customer_id)) = lower(trim(customer_name)) THEN NULL ELSE customer_id END,
+            nullif(regexp_replace(replace(strip_accents(lower(customer_name)), 'đ', 'd'), '[^a-z0-9]', '', 'g'), '')
+        ) AS customer_id) FROM t0),
         t AS (SELECT * EXCLUDE (customer_id, customer_name), customer_id AS customer_key,
               CASE WHEN customer_id IS NOT NULL THEN mode(customer_name) OVER (PARTITION BY customer_id) END AS customer_name FROM t1)
         SELECT *, bool_or(line_cancelled) OVER w AS is_cancelled, bool_or(line_returned) OVER w AS is_returned,
@@ -231,9 +237,27 @@ def check(db, texts):
 
 def qty_by_price(sql):
     return f"""WITH _b AS ({sql}),
-_p AS (SELECT product_name AS n, lower(trim(unit)) AS u, median(amount / qty) AS pr FROM _b WHERE qty > 0 AND amount > 0 AND product_name IS NOT NULL GROUP BY 1, 2),
-_k AS (SELECT n, u, greatest(1, round(pr / min(pr) OVER (PARTITION BY n))) AS k FROM _p)
-SELECT _b.* REPLACE (_b.qty * coalesce(_k.k, 1) AS qty) FROM _b LEFT JOIN _k ON _b.product_name = _k.n AND lower(trim(_b.unit)) = _k.u"""
+_p AS (SELECT product_name AS n, lower(trim(unit)) AS u, median(TRY_CAST(amount AS DOUBLE) / TRY_CAST(qty AS DOUBLE)) AS pr
+       FROM _b WHERE TRY_CAST(qty AS DOUBLE) > 0 AND TRY_CAST(amount AS DOUBLE) > 0 AND product_name IS NOT NULL GROUP BY 1, 2),
+_k AS (SELECT n, u, greatest(1, round(pr / min(pr) OVER (PARTITION BY n))) AS k FROM _p),
+_u AS (SELECT _b.* REPLACE (CASE WHEN _b.qty IS NOT NULL THEN TRY_CAST(_b.qty AS DOUBLE) * coalesce(_k.k, 1) END AS qty)
+       FROM _b LEFT JOIN _k ON _b.product_name = _k.n AND lower(trim(_b.unit)) = _k.u),
+_base AS (SELECT product_name AS n,
+       quantile_cont(TRY_CAST(amount AS DOUBLE) / TRY_CAST(qty AS DOUBLE), 0.2) AS base_p,
+       quantile_cont(TRY_CAST(amount AS DOUBLE) / TRY_CAST(qty AS DOUBLE), 0.1) AS p10,
+       quantile_cont(TRY_CAST(amount AS DOUBLE) / TRY_CAST(qty AS DOUBLE), 0.35) AS p35,
+       quantile_cont(TRY_CAST(amount AS DOUBLE) / TRY_CAST(qty AS DOUBLE), 0.98) AS p98
+       FROM _u WHERE TRY_CAST(qty AS DOUBLE) > 0 AND TRY_CAST(amount AS DOUBLE) > 0 AND product_name IS NOT NULL
+       GROUP BY 1 HAVING count(*) >= 10 AND p98 > 1.8 * p10 AND base_p > 0 AND (p35 - p10) <= 0.20 * base_p)
+SELECT _u.* REPLACE (
+    CASE WHEN _base.base_p IS NOT NULL AND TRY_CAST(_u.qty AS DOUBLE) > 0 AND TRY_CAST(_u.amount AS DOUBLE) > 0
+              AND (TRY_CAST(_u.amount AS DOUBLE) / TRY_CAST(_u.qty AS DOUBLE)) / _base.base_p >= 1.8
+              AND abs((TRY_CAST(_u.amount AS DOUBLE) / TRY_CAST(_u.qty AS DOUBLE)) / _base.base_p
+                      - round((TRY_CAST(_u.amount AS DOUBLE) / TRY_CAST(_u.qty AS DOUBLE)) / _base.base_p))
+                  <= 0.12 * round((TRY_CAST(_u.amount AS DOUBLE) / TRY_CAST(_u.qty AS DOUBLE)) / _base.base_p)
+         THEN TRY_CAST(_u.qty AS DOUBLE) * round((TRY_CAST(_u.amount AS DOUBLE) / TRY_CAST(_u.qty AS DOUBLE)) / _base.base_p)
+         ELSE _u.qty END AS qty)
+FROM _u LEFT JOIN _base ON _u.product_name = _base.n"""
 
 
 def _qty_sum(db):

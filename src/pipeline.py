@@ -99,13 +99,31 @@ class Pipeline:
         def view_round(shops, seed):
             vchats = [[{"role": "system", "content": views.VIEW_SYSTEM + "\n\nRULEBOOK:\n" + self.rulebook},
                        {"role": "user", "content": "README:\n" + loaded[b][1]["readme"] + "\n\nSCHEMA:\n" + schema_text(loaded[b][1])}] for b in shops]
+            sp_kw = {"presence_penalty": 0.8} if a.view_think else {}
             vsp = eng.params(n=a.k, temperature=0.6 if a.view_think else a.temperature, top_p=0.95, top_k=20,
-                             max_tokens=a.view_think + 2048, seed=seed)
+                             max_tokens=a.view_think + 2048, seed=seed, **sp_kw)
             vouts = eng.chat(vchats, vsp, thinking=bool(a.view_think))
             texts = {b: [x.text for x in o.outputs] for b, o in zip(shops, vouts)}
-            checked = {b: views.check(loaded[b][0], ts) for b, ts in texts.items()}
             vchat_of = dict(zip(shops, vchats))
-            convo = {(b, j): vchat_of[b] + [{"role": "assistant", "content": texts[b][j].split("</think>")[-1].strip()}] for b in shops for j in range(len(texts[b]))}
+            if a.view_think > 0:
+                unclosed = [(b, j) for b in shops for j in range(len(texts[b])) if "</think>" not in texts[b][j]]
+                if unclosed:
+                    fchats = [
+                        vchat_of[b] + [{"role": "assistant", "content": "<think>\n" + texts[b][j].removeprefix("<think>").lstrip("\n") + "\n</think>\n```sql\n"}]
+                        for b, j in unclosed
+                    ]
+                    fouts = eng.chat(
+                        fchats,
+                        eng.params(n=1, temperature=0.0, max_tokens=2048, seed=seed),
+                        thinking=False, prefill=True,
+                    )
+                    for (b, j), fo in zip(unclosed, fouts):
+                        texts[b][j] = "<think>\n" + texts[b][j].removeprefix("<think>").lstrip("\n") + "\n</think>\n```sql\n" + fo.outputs[0].text
+            checked = {b: views.check(loaded[b][0], ts) for b, ts in texts.items()}
+            convo = {
+                (b, j): vchat_of[b] + [{"role": "assistant", "content": (texts[b][j].split("</think>")[-1].strip() if "</think>" in texts[b][j] else (texts[b][j].strip() if not a.view_think and "<think>" not in texts[b][j] else "```sql\n-- truncated\n```"))}]
+                for b in shops for j in range(len(texts[b]))
+            }
             n_fix = 0
             for _ in range(2):
                 fail = [(b, j) for b, c in checked.items() for j, (fp, _) in enumerate(c) if fp is None]
@@ -133,7 +151,7 @@ class Pipeline:
         ddraft = [b for b in loaded if b not in self.dfixed]
         if not a.debt_views or not ddraft or eng is None:
             return
-        dround = lambda shops, seed: debts.draft(lambda cs, sp, th: eng.chat(cs, sp, thinking=th), eng.SamplingParams,
+        dround = lambda shops, seed: debts.draft(lambda cs, sp, th, **kw: eng.chat(cs, sp, thinking=th, **kw), eng.SamplingParams,
                                                  {b: loaded[b] for b in shops}, self.rulebook, schema_text, k=a.k, think=a.view_think, temperature=0.6, repairs=2, seed=seed)
         self.dchecked = {b: r[1] for b, r in dround(ddraft, a.seed).items()}
         if weak := [b for b in ddraft if 2 * top_votes(self.dchecked[b]) < a.k]:
@@ -266,27 +284,45 @@ class Pipeline:
                 except Exception as e:
                     errs[i][j] = str(e)[:400]
 
-        prompt_idx = lambda j: j // half if j < 2 * half else (1 if bank else (j - 2 * half) % len(systems))
+        n0 = a.think_k // 2 if (a.think_k >= 2 and len(systems) >= 2) else 0
+        prompt_idx = lambda j: j // half if j < 2 * half else (0 if (j - 2 * half) < n0 else (1 if len(systems) >= 2 else 0))
         n_repair = self._repair(shop, todo, chats, texts, preds, errs, repair, lambda j: j // half)
         behind = is_behind()
         debt_q = [bool(shop.debt) and a.debt_route and bool(DEBT_WORDS.search(norm(q["question"]))) for q in todo]
         if a.think_k and not behind:
             hard = [i for i, ps in enumerate(preds) if texts[i] and (debt_q[i] or vote(ps, len(ps))[1] < a.think_below)]
             if hard:
-                hchats = [chats[i][1 if bank else s % len(systems)] for i in hard for s in range(a.think_k)]
-                houts = eng.chat(hchats, eng.params(n=1, temperature=0.6, top_p=0.95, top_k=20, max_tokens=a.think_budget + a.max_tokens, seed=a.seed),
-                                 thinking=True, lora=a.lora_thinking)
-                for n, o in enumerate(houts):
-                    i, t = hard[n // a.think_k], o.outputs[0].text
-                    if ("</think>" in t or getattr(eng, "supports_thinking", False)) and "<think>" not in t:
-                        t = "<think>\n" + t
-                    texts[i].append(t)
-                    try:
-                        preds[i].append(execute(shop.db, t, todo[i]["question"]))
-                        errs[i].append(None)
-                    except Exception as e:
-                        preds[i].append(None)
-                        errs[i].append(str(e)[:400])
+                if n0 > 0:
+                    n1 = a.think_k - n0
+                    houts0 = eng.chat(
+                        [chats[i][0] for i in hard],
+                        eng.params(n=n0, temperature=0.6, top_p=0.95, top_k=20, max_tokens=a.think_budget + a.max_tokens, seed=a.seed, presence_penalty=0.6),
+                        thinking=True, lora=a.lora_thinking,
+                    )
+                    houts1 = eng.chat(
+                        [chats[i][1] for i in hard],
+                        eng.params(n=n1, temperature=0.6, top_p=0.95, top_k=20, max_tokens=a.think_budget + a.max_tokens, seed=a.seed + 1, presence_penalty=0.6),
+                        thinking=True, lora=a.lora_thinking,
+                    )
+                    pair_outs = [(i, [x.text for x in o0.outputs] + [x.text for x in o1.outputs]) for i, o0, o1 in zip(hard, houts0, houts1)]
+                else:
+                    houts = eng.chat(
+                        [chats[i][-1] for i in hard],
+                        eng.params(n=a.think_k, temperature=0.6, top_p=0.95, top_k=20, max_tokens=a.think_budget + a.max_tokens, seed=a.seed, presence_penalty=0.6),
+                        thinking=True, lora=a.lora_thinking,
+                    )
+                    pair_outs = [(i, [x.text for x in o.outputs]) for i, o in zip(hard, houts)]
+                for i, ts_new in pair_outs:
+                    for t in ts_new:
+                        if ("</think>" in t or getattr(eng, "supports_thinking", False)) and "<think>" not in t:
+                            t = "<think>\n" + t
+                        texts[i].append(t)
+                        try:
+                            preds[i].append(execute(shop.db, t, todo[i]["question"]))
+                            errs[i].append(None)
+                        except Exception as e:
+                            preds[i].append(None)
+                            errs[i].append(str(e)[:400])
                 n_repair += self._repair(shop, todo, chats, texts, preds, errs,
                                          [(i, j) for i in hard for j in range(2 * half, len(texts[i])) if preds[i][j] is None and "</think>" in texts[i][j]], prompt_idx)
         pools = [debt_pool(ts, 2 * half, dq) if a.debt_route else list(range(len(ts))) for ts, dq in zip(texts, debt_q)]

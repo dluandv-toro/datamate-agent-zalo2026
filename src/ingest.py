@@ -247,7 +247,7 @@ def spelling_map(counts):
         for v, n in vs:
             forms[" ".join(unicodedata.normalize("NFC", str(v)).lower().split())].append((v, n))
         accented = [f for f in forms if f != k]
-        best = lambda m: max(m, key=lambda x: (not x[0].isupper(), x[1]))[0]
+        best = lambda m: max(m, key=lambda x: (not x[0].isupper(), x[1], x[0]))[0]
         if len(accented) == 1:
             forms = {accented[0]: vs}
         elif accented:
@@ -266,7 +266,7 @@ def canon_spellings(db, tables):
         for col, typ, *_ in db.execute(f"DESCRIBE {quote(t)}").fetchall():
             if typ == "VARCHAR" and not col.startswith("_"):
                 cols.append((t, col))
-                for v, n in db.execute(f"SELECT {quote(col)}, count(*) FROM {quote(t)} WHERE {quote(col)} IS NOT NULL GROUP BY 1").fetchall():
+                for v, n in db.execute(f"SELECT {quote(col)}, count(*) FROM {quote(t)} WHERE {quote(col)} IS NOT NULL GROUP BY 1 ORDER BY 1").fetchall():
                     counts[v] += n
     mapping = spelling_map(counts)
     if not mapping:
@@ -346,18 +346,39 @@ def entity_hits(db, meta, question, limit=12):
     """Exact values of text columns whose words appear in the question (product/customer names, statuses)."""
     q = norm(question)
     qw = set(q.split("_"))
-    hits = []
+    q_nums = set(re.findall(r"\d+", q))
+    cap_lasts = {norm(m.group(1)) for m in re.finditer(r"(?:[A-ZĐÀ-Ỹ][\wÀ-ỹ]*\s+)+([A-ZĐÀ-Ỹ][\wÀ-ỹ]{1,})", question)}
+    hits, pfx_counts = [], defaultdict(int)
     for t in meta["tables"]:
         for col, typ, d, _ in t["columns"]:
             if typ != "VARCHAR" or not d or d > 20000:
                 continue
-            for (v,) in db.execute(f"SELECT DISTINCT {quote(col)} FROM {quote(t['name'])} WHERE {quote(col)} IS NOT NULL").fetchall():
+            is_worker = bool(re.search(r"(?:^|_)(?:tho|nhan_vien|ky_thuat|ktv)(?:_|$)", ckey(col)))
+            for (v,) in db.execute(f"SELECT DISTINCT {quote(col)} FROM {quote(t['name'])} WHERE {quote(col)} IS NOT NULL ORDER BY 1").fetchall():
                 nv = norm(v)
-                w = set(nv.split("_"))
-                if len(nv) >= 3 and not nv.isdigit() and (("_" + nv + "_") in ("_" + q + "_") or (len(w) >= 2 and len(w & qw) / len(w) >= 0.75)):
-                    hits.append((len(nv), t["name"], col, v))
+                if len(nv) < 2 or nv.isdigit():
+                    continue
+                vw = nv.split("_")
+                w = set(vw)
+                v_nums = set(re.findall(r"\d+", nv))
+                if len(nv) >= 3 and ("_" + nv + "_") in ("_" + q + "_"):
+                    hits.append((3, len(nv), t["name"], col, v))
+                elif len(nv) >= 3 and len(w) >= 2 and len(w & qw) / len(w) >= 0.75 and (not v_nums or v_nums <= q_nums):
+                    hits.append((2, len(nv), t["name"], col, v))
+                elif is_worker and cap_lasts and len(vw) <= 2 and vw[-1] in cap_lasts:
+                    hits.append((2, len(nv), t["name"], col, v))
+                elif len(vw) >= 3:
+                    for k in range(len(vw) - 1, 1, -1):
+                        if any(re.fullmatch(r"\d{1,2}", tok) and tok not in q_nums for tok in vw[k : k + 2]):
+                            continue
+                        pfx = "_".join(vw[:k])
+                        if len(pfx) >= 6 and ("_" + pfx + "_") in ("_" + q + "_"):
+                            if pfx_counts[t["name"], col, pfx] < 4:
+                                pfx_counts[t["name"], col, pfx] += 1
+                                hits.append((1, len(pfx), t["name"], col, v))
+                            break
     hits.sort(reverse=True)
-    return [f"{quote(t)}.{quote(c)} = '{str(v).replace(chr(39), chr(39) * 2)}'" for _, t, c, v in hits[:limit]]
+    return [f"{quote(t)}.{quote(c)} = '{str(v).replace(chr(39), chr(39) * 2)}'" for _, _, t, c, v in hits[:limit]]
 
 
 def schema_text(meta):

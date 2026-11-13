@@ -34,7 +34,10 @@ CUSTOMER = "coalesce(customer_id, nullif(regexp_replace(replace(strip_accents(lo
 
 
 def parse(text):
-    text = text.split("</think>")[-1]
+    if "</think>" in text:
+        text = text.split("</think>")[-1]
+    elif "<think>" in text:
+        raise ValueError("thought cut off before closing </think>")
     blocks = [
         s.strip().rstrip(";")
         for s in re.findall(r"```(?:sql)?\s*(.*?)```", text, re.DOTALL)
@@ -188,6 +191,7 @@ def draft(
         ]
         for b, (_, m) in shops.items()
     }
+    sp_kw = {"presence_penalty": 0.8} if think else {}
     outs = chat(
         list(chats.values()),
         sampling(
@@ -197,10 +201,44 @@ def draft(
             top_k=20,
             max_tokens=think + 2048,
             seed=seed,
+            **sp_kw,
         ),
         bool(think),
     )
     texts = {b: [x.text for x in o.outputs] for b, o in zip(chats, outs)}
+    if think > 0:
+        unclosed = [
+            (b, j)
+            for b in chats
+            for j in range(len(texts[b]))
+            if "</think>" not in texts[b][j]
+        ]
+        if unclosed:
+            fchats = [
+                chats[b]
+                + [
+                    {
+                        "role": "assistant",
+                        "content": "<think>\n"
+                        + texts[b][j].removeprefix("<think>").lstrip("\n")
+                        + "\n</think>\n",
+                    }
+                ]
+                for b, j in unclosed
+            ]
+            fouts = chat(
+                fchats,
+                sampling(n=1, temperature=0, max_tokens=2048, seed=seed),
+                False,
+                prefill=True,
+            )
+            for (b, j), fo in zip(unclosed, fouts):
+                texts[b][j] = (
+                    "<think>\n"
+                    + texts[b][j].removeprefix("<think>").lstrip("\n")
+                    + "\n</think>\n"
+                    + fo.outputs[0].text
+                )
     checked = {b: check(shops[b][0], ts) for b, ts in texts.items()}
     conv = {}
     for _ in range(repairs):
@@ -213,14 +251,18 @@ def draft(
         if not fail:
             break
         for b, j in fail:
+            ans_msg = (
+                texts[b][j].split("</think>")[-1].strip()
+                if "</think>" in texts[b][j]
+                else (texts[b][j].strip() if not think and "<think>" not in texts[b][j] else "")
+            )
             conv.setdefault(
                 (b, j),
                 chats[b]
                 + [
                     {
                         "role": "assistant",
-                        "content": texts[b][j].split("</think>")[-1].strip()
-                        or "(no answer)",
+                        "content": ans_msg or "(no answer)",
                     }
                 ],
             )

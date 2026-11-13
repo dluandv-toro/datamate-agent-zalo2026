@@ -23,7 +23,7 @@ SQL rules:
 - Sales tables are often one row per order line: count orders with COUNT(DISTINCT <order id>); count days, customers, products at their own grain with COUNT(DISTINCT ...). Any event (delivery trip, visit, receipt) is counted the same way: COUNT(DISTINCT <the columns that identify one event>), e.g. COUNT(DISTINCT (order id, trip no)) when the rulebook counts each trip of each order. Quantities: SUM the quantity column, never count rows.
 - Exclude a WHOLE order when it is cancelled or has any returned line if the rule says so (order id NOT IN (...)). Revenue = SUM of line amounts (after line discounts), not the order total after order-level discount.
 - Names (products, customers, groups) may differ in case/spaces: compare and group with lower(trim(regexp_replace(x, '\\s+', ' ', 'g'))). Walk-in customers (khách lẻ, kl, lẻ, vãng lai, blank) are not customers: exclude them from customer counts and rankings.
-- Use the DATE ANCHORS given; never CURRENT_DATE. Dates: col >= DATE 'a' AND col < DATE 'b' (b exclusive). hôm qua is ONE day. Quarter Q = months 3Q-2..3Q. Filter by the date of the event asked (order date for sales, payment date for payments, import date for imports). Slang: hnay = hôm nay, hqua/bữa qua = hôm qua, dthu = doanh thu, bnhiu/bao nhiu = bao nhiêu.
+- Use the DATE ANCHORS given; never CURRENT_DATE. Dates: col >= DATE 'a' AND col < DATE 'b' (b exclusive). hôm qua is ONE day. Quarter Q = months 3Q-2..3Q. In Vietnamese, T1..T12 (e.g. T4/2026) ALWAYS means month 1..12 (tháng 1..12), NEVER quarter (quarters are Q1..Q4 or quý 1..4). Filter by the date of the event asked (order date for sales, payment date for payments, import date for imports). Slang: hnay = hôm nay, hqua/bữa qua = hôm qua, dthu = doanh thu, bnhiu/bao nhiu = bao nhiêu.
 - Units come from unit columns and conversion tables only, never from numbers inside product names.
 - "trả bằng / trả qua / trả tiền mặt / thanh toán bằng" names how an order was PAID (payment method), not a return.
 - Status flags (BOOLEAN, when present): "_huy" / "_tra" = this row's status or note is cancelled / returned; "_don_huy" / "_don_tra" = some line of the same order is. Filter status with these flags (e.g. NOT "_don_huy" AND NOT "_don_tra" to drop whole cancelled/returned orders), not by matching status text.
@@ -73,13 +73,16 @@ def money_gloss(question):
 
 def chat(system, biz_ctx, q, shots=""):
     hits = q.get("_hits", [])
+    periods = q.get("_periods", [])
     words = re.findall(r"\w+", q["question"].lower())
     gloss = [f"{w} = {SLANG[w]}" for w in dict.fromkeys(words) if w in SLANG] + money_gloss(q["question"])
     user = (biz_ctx + "\n\nDATE ANCHORS:\n" + date_anchors(q["as_of_date"])
-            + "".join("\n" + p for p in q.get("_periods", []))
+            + "".join("\n" + p for p in periods)
             + ("\n\nVALUES MATCHING THE QUESTION:\n" + "\n".join(hits) if hits else "")
             + ("\n\n" + shots if shots else "")
-            + f"\n\nQUESTION: {q['question']}" + (f"\n(abbreviations: {'; '.join(gloss)})" if gloss else ""))
+            + f"\n\nQUESTION: {q['question']}"
+            + ("\nQUESTION DATE BOUNDS:\n" + "\n".join(periods) if periods else "")
+            + (f"\n(abbreviations: {'; '.join(gloss)})" if gloss else ""))
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
 

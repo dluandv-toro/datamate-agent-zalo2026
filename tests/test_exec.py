@@ -68,3 +68,30 @@ def test_sql_denylist_blocks_file_reading():
     assert re.search(DENYLIST, "SELECT * FROM v_sales WHERE amount > 100") is None
 
 
+def test_final_answer_concrete_at_half_and_strict_unanswerable():
+    assert final_answer({"type": "number", "answer": 183804607}, conf=0.50, threshold=0.50) == {
+        "type": "number",
+        "answer": 183804607,
+    }
+    assert final_answer({"type": "unanswerable"}, conf=0.583, threshold=0.50, answer_unanswerable=True) == {
+        "type": "abstain",
+    }
+    assert final_answer({"type": "unanswerable"}, conf=0.75, threshold=0.50, answer_unanswerable=True) == {
+        "type": "unanswerable",
+    }
+
+
+def test_to_answer_rejects_empty_and_null_tables():
+    from src.sqlexec import to_answer
+
+    with pytest.raises(ValueError, match="empty"):
+        to_answer("table", ["col1", "col2"], [])
+    with pytest.raises(ValueError, match="NULL"):
+        to_answer("table", ["col1", "col2"], [["A", None]])
+    assert to_answer("table", ["col1", "col2"], [["A", 100]]) == {
+        "columns": ["col1", "col2"],
+        "rows": [["A", 100]],
+    }
+
+
+
