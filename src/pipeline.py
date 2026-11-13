@@ -21,6 +21,7 @@ from .ingest import entity_hits, load_business, norm, profile, schema_text
 from .prompts import NOTES, SYSTEM, SYSTEM_ALT, chat, repair_hint
 from .sqlexec import execute, parse
 from .submission import write_submission
+from .utils import force_close_unclosed
 from .voting import debt_pool, final_answer, top_votes, vote
 
 
@@ -101,24 +102,21 @@ class Pipeline:
                        {"role": "user", "content": "README:\n" + loaded[b][1]["readme"] + "\n\nSCHEMA:\n" + schema_text(loaded[b][1])}] for b in shops]
             sp_kw = {"presence_penalty": 0.8} if a.view_think else {}
             vsp = eng.params(n=a.k, temperature=0.6 if a.view_think else a.temperature, top_p=0.95, top_k=20,
-                             max_tokens=a.view_think + 2048, seed=seed, **sp_kw)
+                             max_tokens=a.view_think + 3072, seed=seed, **sp_kw)
             vouts = eng.chat(vchats, vsp, thinking=bool(a.view_think))
             texts = {b: [x.text for x in o.outputs] for b, o in zip(shops, vouts)}
             vchat_of = dict(zip(shops, vchats))
             if a.view_think > 0:
-                unclosed = [(b, j) for b in shops for j in range(len(texts[b])) if "</think>" not in texts[b][j]]
-                if unclosed:
-                    fchats = [
-                        vchat_of[b] + [{"role": "assistant", "content": "<think>\n" + texts[b][j].removeprefix("<think>").lstrip("\n") + "\n</think>\n```sql\n"}]
-                        for b, j in unclosed
-                    ]
-                    fouts = eng.chat(
+                force_close_unclosed(
+                    vchat_of,
+                    texts,
+                    lambda fchats: eng.chat(
                         fchats,
                         eng.params(n=1, temperature=0.0, max_tokens=2048, seed=seed),
-                        thinking=False, prefill=True,
-                    )
-                    for (b, j), fo in zip(unclosed, fouts):
-                        texts[b][j] = "<think>\n" + texts[b][j].removeprefix("<think>").lstrip("\n") + "\n</think>\n```sql\n" + fo.outputs[0].text
+                        thinking=False,
+                    ),
+                    "Output ONLY the final SQL in one ```sql``` block now, based on your analysis notes",
+                )
             checked = {b: views.check(loaded[b][0], ts) for b, ts in texts.items()}
             convo = {
                 (b, j): vchat_of[b] + [{"role": "assistant", "content": (texts[b][j].split("</think>")[-1].strip() if "</think>" in texts[b][j] else (texts[b][j].strip() if not a.view_think and "<think>" not in texts[b][j] else "```sql\n-- truncated\n```"))}]

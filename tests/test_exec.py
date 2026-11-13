@@ -94,4 +94,158 @@ def test_to_answer_rejects_empty_and_null_tables():
     }
 
 
+def test_thought_snippet_and_force_close_unclosed():
+    from types import SimpleNamespace
+    from src.utils import force_close_unclosed, thought_snippet
+
+    long_thought = "<think>\n" + ("A" * 2000) + ("M" * 1000) + ("Z" * 3000)
+    assert len(thought_snippet(long_thought)) == 6000
+    snippet = thought_snippet(long_thought, limit=4000)
+    assert not snippet.startswith("<think>")
+    assert snippet.startswith("A" * 1500)
+    assert "\n...\n" in snippet
+    assert snippet.endswith("Z" * 2500)
+
+    very_long = "<think>\n" + ("A" * 4000) + ("M" * 2000) + ("Z" * 6000)
+    default_capped = thought_snippet(very_long)
+    assert default_capped.startswith("A" * 3000) and default_capped.endswith("Z" * 5000)
+
+    seen_chats = []
+
+    def complete_fn(fchats):
+        seen_chats.extend(fchats)
+        return [SimpleNamespace(outputs=[SimpleNamespace(text="```sql\nSELECT 1\n```")])]
+
+    base = {"shop1": [{"role": "system", "content": "S"}, {"role": "user", "content": "U"}]}
+    texts = {"shop1": ["<think>\nunfinished thought", "<think>\ndone</think>\n```sql\nSELECT 2\n```"]}
+    force_close_unclosed(base, texts, complete_fn, "Output SQL")
+
+    assert len(seen_chats) == 1
+    assert seen_chats[0][-2] == {"role": "assistant", "content": "(analysis notes recorded)"}
+    assert seen_chats[0][-1]["role"] == "user"
+    assert "</think>" not in seen_chats[0][-2]["content"]
+    assert texts["shop1"][0].startswith("<think>\nunfinished thought\n</think>\n```sql\nSELECT 1")
+    assert texts["shop1"][1] == "<think>\ndone</think>\n```sql\nSELECT 2\n```"
+
+
+def test_debts_draft_unclosed_think_avoids_prefill():
+    from types import SimpleNamespace
+    import duckdb
+    from src import debts
+
+    db = duckdb.connect(":memory:")
+    db.execute("""
+        CREATE TABLE orders AS
+        SELECT 'o1' AS order_id, DATE '2025-01-01' AS order_date, 'c1' AS customer_id,
+               'Nguyen A' AS customer_name, 100000.0 AS total_due, false AS is_cancelled,
+               false AS no_debt, true AS is_credit;
+        CREATE TABLE pays AS
+        SELECT 'o1' AS order_id, DATE '2025-01-02' AS pay_date, 50000.0 AS amount;
+    """)
+    meta = {"readme": "debts in orders and pays", "tables": {}}
+    calls = []
+
+    def fake_chat(chats, sp, thinking=False, **kw):
+        calls.append((len(chats), thinking, kw))
+        if thinking:
+            return [SimpleNamespace(outputs=[SimpleNamespace(text="<think>\nanalyzing debt tables")])]
+        sql = (
+            "```sql\nSELECT order_id, order_date, customer_id, customer_name, total_due, "
+            "is_cancelled, no_debt, is_credit FROM orders\n```\n"
+            "```sql\nSELECT order_id, pay_date, amount FROM pays\n```"
+        )
+        return [SimpleNamespace(outputs=[SimpleNamespace(text=sql)])]
+
+    res = debts.draft(
+        fake_chat,
+        lambda **kw: kw,
+        {"shop_a": (db, meta)},
+        "rulebook",
+        lambda m: "orders, pays",
+        k=1,
+        think=512,
+        repairs=1,
+        seed=42,
+    )
+    assert len(calls) == 2
+    assert calls[0][1] is True and calls[1][1] is False
+    assert all(not kw.get("prefill") for _, _, kw in calls)
+    texts, checked = res["shop_a"]
+    assert "</think>" in texts[0]
+    assert checked[0][0] is not None
+
+
+def test_pipeline_draft_views_unclosed_think_avoids_prefill(tmp_path):
+    from types import SimpleNamespace
+    import duckdb
+    from src.pipeline import Pipeline
+
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    (data_dir / "rulebook.md").write_text("# Rulebook", encoding="utf-8")
+    out_dir = tmp_path / "out"
+
+    db = duckdb.connect(":memory:")
+    db.execute("""
+        CREATE TABLE sales AS
+        SELECT 'o1' AS order_id, DATE '2025-01-01' AS order_date, TIMESTAMP '2025-01-01 10:00:00' AS order_ts,
+               'p1' AS product_code, 'Cat' AS product_group, 'Item 1' AS product_name, 2.0 AS qty,
+               'cai' AS unit, 100000.0 AS amount, 'c1' AS customer_id, 'Nguyen A' AS customer_name,
+               's1' AS staff, 'Tai cho' AS channel, 'cash' AS payment,
+               false AS is_cancelled, false AS is_returned, 'item' AS line_kind
+        UNION ALL
+        SELECT 'o2', DATE '2025-01-02', TIMESTAMP '2025-01-02 11:00:00',
+               'p1', 'Cat', 'Item 1', 1.0, 'cai', 50000.0, 'c2', 'Tran B',
+               's1', 'Tai cho', 'cash', false, false, 'item';
+    """)
+    meta = {"readme": "sales readme", "tables": {}}
+    valid_sql = (
+        "```sql\n"
+        "SELECT order_id, order_date, order_ts, product_code, product_group, product_name, qty, "
+        "unit, amount, customer_id, customer_name, staff, channel, payment, "
+        "is_cancelled, is_returned, line_kind FROM sales\n```"
+    )
+
+    class FakeEngine:
+        def params(self, **kw):
+            return kw
+
+        def __init__(self):
+            self.calls = []
+
+        def chat(self, chats, sp, thinking=False, **kw):
+            self.calls.append((thinking, kw, chats))
+            if thinking:
+                return [
+                    SimpleNamespace(
+                        outputs=[
+                            SimpleNamespace(text="<think>\nanalyzing view columns"),
+                            SimpleNamespace(text="<think>\nclosed view thought</think>\n" + valid_sql),
+                        ]
+                    )
+                ]
+            return [SimpleNamespace(outputs=[SimpleNamespace(text=valid_sql)])]
+
+    args = SimpleNamespace(
+        data=data_dir,
+        output=out_dir,
+        fewshot=None,
+        k=2,
+        views="llm",
+        view_think=512,
+        temperature=0.6,
+        seed=42,
+        canon_names=True,
+    )
+    eng = FakeEngine()
+    pipe = Pipeline(args, engine=eng)
+    pipe.draft_views({"shop_v": (db, meta)}, t0=0.0)
+
+    assert len(eng.calls) == 2
+    assert eng.calls[0][0] is True and eng.calls[1][0] is False
+    assert all(not kw.get("prefill") for _, kw, _ in eng.calls)
+    assert "</think>" in pipe.vtexts["shop_v"][0]
+    assert all(fp is not None for fp, _ in pipe.vchecked["shop_v"])
+
+
 
