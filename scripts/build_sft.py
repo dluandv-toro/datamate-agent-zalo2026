@@ -34,6 +34,12 @@ from src.prompts import repair_hint  # noqa: E402
 from src.sqlexec import parse  # noqa: E402
 
 UNANSWERABLE_COMPLETION = "TYPE: unanswerable\n```sql\nSELECT 1\n```"
+UNANSWERABLE_NOTE = " No table or column in SCHEMA holds the information this question needs.\n"
+
+
+def unanswerable_completion(prefill: str) -> str:
+    """Canonical unanswerable answer, starting with the same assistant prefill the pipeline uses (--notes)."""
+    return prefill + UNANSWERABLE_NOTE + UNANSWERABLE_COMPLETION if prefill else UNANSWERABLE_COMPLETION
 
 
 # --------------------------------------------------------------------------- strict scoring (rulebook §9)
@@ -191,10 +197,11 @@ def main(argv=None):
                 stats["skipped_unrebuildable"] += 1
                 continue
             cands.append((built[2], len(built[1]), skeleton(s["text"]), built))
+        prefill = rec.get("prefill") or ""
         if not cands and g["type"] == "unanswerable" and a.add_unanswerable and rec.get("prompts"):
             p = rec["prompts"][0]
             cands.append((0, 0, "unanswerable", ([{"role": "system", "content": p["system"]}, {"role": "user", "content": p["user"]}],
-                                                 UNANSWERABLE_COMPLETION, 0)))
+                                                 unanswerable_completion(prefill), 0)))
             stats["synth_unanswerable"] += 1
         if not cands:
             stats["unsolved_questions"] += 1
@@ -208,9 +215,15 @@ def main(argv=None):
             seen.add(sk)
             kept += 1
             meta = {"id": qid, "business_id": rec["business_id"], "type": g["type"], "repairs": n_rep}
-            # direct example: original prompt -> correct answer (even if it was reached through repairs)
-            out[split].append({"prompt": msgs[:2], "completion": [{"role": "assistant", "content": final}], "meta": {**meta, "kind": "direct"}})
-            if n_rep and rng.random() < a.repair_share:
+            # direct example: original prompt -> correct answer (even if it was reached through repairs).
+            # At inference a first try is prefilled (--notes), so its completion must start with that prefill;
+            # a repair-turn answer that does not is kept only as a repair trajectory.
+            direct = final.startswith(prefill)
+            if direct:
+                out[split].append({"prompt": msgs[:2], "completion": [{"role": "assistant", "content": final}], "meta": {**meta, "kind": "direct"}})
+            else:
+                stats["direct_skipped_no_prefill"] += 1
+            if n_rep and (not direct or rng.random() < a.repair_share):
                 out[split].append({"prompt": msgs, "completion": [{"role": "assistant", "content": final}], "meta": {**meta, "kind": "repair"}})
 
     a.out.mkdir(parents=True, exist_ok=True)

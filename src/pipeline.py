@@ -332,6 +332,8 @@ class Pipeline:
                     rec["prompts"] = [{"system": c[0]["content"], "user": c[1]["content"]} for c in cs]
                     rec["half"] = self.half
                     rec["as_of_date"] = q["as_of_date"]
+                    # first-try samples start with this assistant prefill (--notes); repair turns do not
+                    rec["prefill"] = NOTES if a.notes else ""
                 tr.write(json.dumps(rec, ensure_ascii=False, default=str) + "\n")
                 (a.output / "logs" / f"{q['id']}.json").write_text(json.dumps(rec, ensure_ascii=False, default=str, indent=1), encoding="utf-8")
             tr.flush()

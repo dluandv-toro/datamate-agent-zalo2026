@@ -2,16 +2,18 @@
 
 Loss only on the assistant completion (TYPE line + SQL), never on the long prompt (README, schema, rulebook hints).
 
-Example (1 GPU with >= 40 GB, bf16 LoRA on the 14B coder):
-    python scripts/train_lora.py --model Qwen/Qwen2.5-Coder-14B-Instruct \
-        --data sft/ --out weights/lora_sql_r16 --max-length 12288
+Example (1 GPU with >= 80 GB, bf16 LoRA):
+    python scripts/train_lora.py --model Qwen/Qwen3-14B --data sft/ --out weights/lora_sql_r16 --liger
 
-Example (24-32 GB GPU, QLoRA 4-bit):
-    python scripts/train_lora.py --model Qwen/Qwen2.5-Coder-14B-Instruct --qlora \
-        --data sft/ --out weights/lora_sql_r16 --max-length 8192
+Example (32-48 GB GPU, QLoRA 4-bit):
+    python scripts/train_lora.py --model Qwen/Qwen3-14B --qlora --liger --data sft/ --out weights/lora_sql_r16
 
-Train on the bf16 (unquantized) checkpoint, not the -AWQ one. Serve either the bf16 base + adapter in vLLM
-(--lora), or merge the adapter (scripts/merge_lora.py) and quantize the merged model again.
+Train on the bf16 (unquantized) checkpoint of the model predict.sh serves, not the -AWQ one. Serve either the
+AWQ/bf16 base + adapter in vLLM (--lora), or merge the adapter (scripts/merge_lora.py) and quantize the merged model again.
+
+Pipeline prompts are long (rulebook + README + schema + views + few-shot): on the train shops they are ~7.4K-15K
+tokens before views. A --max-length of 12288 drops every example of 8 of the 30 train shops, so the default is 16384.
+Read the "kept X/Y" lines it prints. Install the training env with requirements-finetune.txt.
 """
 from __future__ import annotations
 
@@ -44,10 +46,12 @@ def main(argv=None):
     ap.add_argument("--dropout", type=float, default=0.05)
     ap.add_argument("--lr", type=float, default=1e-4)
     ap.add_argument("--epochs", type=float, default=2)
-    ap.add_argument("--max-length", type=int, default=12288, help="examples longer than this are DROPPED, never truncated")
+    ap.add_argument("--max-length", type=int, default=16384, help="examples longer than this are DROPPED, never truncated")
+    ap.add_argument("--liger", action="store_true", help="Liger kernels (fused linear cross-entropy): no full-vocab logits, much less memory on long prompts")
     ap.add_argument("--batch", type=int, default=1)
     ap.add_argument("--grad-acc", type=int, default=16)
     ap.add_argument("--eval-steps", type=int, default=50)
+    ap.add_argument("--val-max", type=int, default=200, help="eval_loss on at most this many val examples (0 = all)")
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--attn", default="sdpa", help="sdpa | flash_attention_2")
     ap.add_argument("--max-steps", type=int, default=-1, help="for smoke tests")
@@ -67,8 +71,16 @@ def main(argv=None):
     # Truncation would cut the completion (it sits at the end), so drop over-long examples instead.
     for split in list(ds):
         before = len(ds[split])
-        ds[split] = ds[split].filter(lambda ex: n_tokens(tok, ex) <= a.max_length)
-        print(f"{split}: kept {len(ds[split])}/{before} examples <= {a.max_length} tokens")
+        ds[split] = ds[split].map(lambda ex: {"n": n_tokens(tok, ex)})
+        ds[split] = ds[split].filter(lambda ex: ex["n"] <= a.max_length)
+        n = ds[split]["n"]
+        print(f"{split}: kept {len(n)}/{before} examples <= {a.max_length} tokens; "
+              f"{sum(n) / 1e6:.1f}M tokens, mean {sum(n) / max(1, len(n)):.0f}, max {max(n, default=0)}")
+        ds[split] = ds[split].remove_columns("n")
+    # Every eval is a forward pass over each val prompt (~10K tokens each): a fixed random subset keeps it cheap.
+    if "validation" in ds and a.val_max and len(ds["validation"]) > a.val_max:
+        ds["validation"] = ds["validation"].shuffle(seed=a.seed).select(range(a.val_max))
+        print(f"validation: using a random {a.val_max} examples for eval_loss")
 
     dtype = torch.bfloat16 if torch.cuda.is_available() and torch.cuda.is_bf16_supported() else torch.float32
     kw = {"dtype": dtype, "attn_implementation": a.attn}
@@ -115,6 +127,7 @@ def main(argv=None):
         load_best_model_at_end=has_val,
         metric_for_best_model="eval_loss" if has_val else None,
         report_to="none",
+        use_liger_kernel=a.liger,
         seed=a.seed,
         data_seed=a.seed,
     )

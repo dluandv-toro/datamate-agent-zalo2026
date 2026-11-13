@@ -38,3 +38,6 @@ Thumbs.db
 
 # AGENTS
 CONTEXT.md
+# Fine-tuning artifacts (scripts/finetune.sh)
+assets/fewshot_bank.no_val.jsonl
+sft/

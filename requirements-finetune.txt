@@ -1,0 +1,11 @@
+# Training environment for scripts/train_lora.py and scripts/merge_lora.py (GPU box, Linux).
+# Keep it separate from the inference env: vllm pins its own torch/transformers versions.
+#   python -m venv .venv-ft && . .venv-ft/bin/activate && pip install -r requirements-finetune.txt
+torch>=2.6
+transformers>=4.56      # Qwen3 support; from_pretrained(dtype=...)
+trl>=0.21               # SFTConfig(completion_only_loss=...), prompt-completion conversational data
+peft>=0.17
+datasets>=3.0
+accelerate>=1.4
+bitsandbytes>=0.45      # --qlora
+liger-kernel>=0.6       # --liger

@@ -1,9 +1,9 @@
 """Merge a LoRA adapter into its bf16 base so the shipped model has exactly the base parameter count (Rule 2).
 
-    python scripts/merge_lora.py --base Qwen/Qwen2.5-Coder-14B-Instruct \
-        --adapter weights/lora_sql_r16 --out weights/coder14b_sql_merged
+    python scripts/merge_lora.py --base Qwen/Qwen3-14B \
+        --adapter weights/lora_sql_r16 --out weights/sql_merged
 
-Then either serve weights/coder14b_sql_merged in bf16 (tp=2 on the 2x RTX 5090), or quantize it to AWQ/GPTQ with
+Then either serve weights/sql_merged in bf16 (tp=2 on the 2x RTX 5090), or quantize it to AWQ/GPTQ with
 your usual tool and serve that. After quantizing, re-run the held-out evaluation: quantization can undo part of the gain.
 """
 import argparse
