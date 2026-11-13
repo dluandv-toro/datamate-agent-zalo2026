@@ -309,13 +309,7 @@ def load_business(root, business, canon=False):
             base, i = name, 2
             while name in tables:
                 name, i = f"{base}_{i}", i + 1
-            # pandas 3's inferred string dtype is not supported by older
-            # DuckDB pandas scanners. Keep the prepared values and SQL types.
-            scan_df = df.copy()
-            for col in scan_df:
-                if isinstance(scan_df[col].dtype, pd.StringDtype):
-                    scan_df[col] = scan_df[col].astype(object).where(scan_df[col].notna(), None)
-            db.register("_src", scan_df)
+            db.register("_src", df)
             db.execute(f"CREATE TABLE {quote(name)} AS SELECT * FROM _src")
             db.unregister("_src")
             tables[name] = f.name + (f"#{sheet}" if sheet else "")

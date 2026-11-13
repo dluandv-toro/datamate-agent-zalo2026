@@ -18,9 +18,7 @@ result/
 runs/
 *.jsonl
 !assets/*.jsonl
-!groundtruth/*.jsonl
 *.sqlite
-*.duckdb
 *.xlsx
 *.csv
 
