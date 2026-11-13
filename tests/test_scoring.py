@@ -16,8 +16,23 @@ def test_number_exact():
     assert answers_match({"type": "number", "answer": 350000}, {"type": "number", "answer": 350000})
 
 
-def test_number_within_1pct_tolerance():
-    assert answers_match({"type": "number", "answer": 350000}, {"type": "number", "answer": 353499})
+def test_number_within_1pct_is_still_wrong():
+    assert not answers_match({"type": "number", "answer": 350000}, {"type": "number", "answer": 353499})
+
+
+def test_money_one_dong_difference_is_wrong():
+    assert not answers_match({"type": "number", "answer": 1000000001}, {"type": "number", "answer": 1000000000})
+
+
+def test_percent_rounding_and_float_noise():
+    assert not answers_match({"type": "percent", "answer": 12.34}, {"type": "percent", "answer": 12.35})
+    assert answers_match({"type": "number", "answer": 0.1 + 0.2}, {"type": "number", "answer": 0.3})
+
+
+def test_formats_must_match_rulebook():
+    assert not answers_match({"type": "number", "answer": 12}, {"type": "percent", "answer": 12})
+    assert not answers_match({"type": "boolean", "answer": "false"}, {"type": "boolean", "answer": True})
+    assert not answers_match({"type": "number", "answer": True}, {"type": "number", "answer": 1})
 
 
 def test_number_outside_tolerance():

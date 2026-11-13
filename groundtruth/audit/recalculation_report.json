@@ -1,0 +1,92 @@
+{
+  "official_score": null,
+  "businesses": {
+    "dev_001": {
+      "questions": 87,
+      "computed": 83,
+      "unanswerable": 4,
+      "changed": 0
+    },
+    "dev_002": {
+      "questions": 41,
+      "computed": 37,
+      "unanswerable": 4,
+      "changed": 2
+    },
+    "dev_003": {
+      "questions": 129,
+      "computed": 126,
+      "unanswerable": 3,
+      "changed": 9
+    },
+    "dev_004": {
+      "questions": 96,
+      "computed": 91,
+      "unanswerable": 5,
+      "changed": 0
+    },
+    "dev_005": {
+      "questions": 87,
+      "computed": 85,
+      "unanswerable": 2,
+      "changed": 0
+    },
+    "dev_006": {
+      "questions": 111,
+      "computed": 108,
+      "unanswerable": 3,
+      "changed": 3
+    },
+    "dev_007": {
+      "questions": 60,
+      "computed": 58,
+      "unanswerable": 2,
+      "changed": 1
+    },
+    "dev_008": {
+      "questions": 99,
+      "computed": 95,
+      "unanswerable": 4,
+      "changed": 39
+    },
+    "dev_009": {
+      "questions": 21,
+      "computed": 21,
+      "unanswerable": 0,
+      "changed": 0
+    },
+    "dev_010": {
+      "questions": 59,
+      "computed": 58,
+      "unanswerable": 1,
+      "changed": 3
+    },
+    "dev_011": {
+      "questions": 40,
+      "computed": 40,
+      "unanswerable": 0,
+      "changed": 0
+    },
+    "dev_012": {
+      "questions": 50,
+      "computed": 48,
+      "unanswerable": 2,
+      "changed": 8
+    },
+    "dev_013": {
+      "questions": 57,
+      "computed": 54,
+      "unanswerable": 3,
+      "changed": 0
+    },
+    "dev_014": {
+      "questions": 63,
+      "computed": 61,
+      "unanswerable": 2,
+      "changed": 0
+    }
+  },
+  "total": 1000,
+  "changed": 65,
+  "note": "SQL replay and source reconciliation are not an official leaderboard evaluation."
+}

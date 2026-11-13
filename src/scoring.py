@@ -42,16 +42,14 @@ def _fold(v: Any) -> Any:
     return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else v
 
 
-def _num_eq(a: Any, b: Any, rtol: float = 0.01) -> bool:
-    """Compare two numbers with a relative tolerance of 1% (matches official scorer)."""
+def _num_eq(a: Any, b: Any) -> bool:
+    """Rulebook §9: exact values, ignoring only floating-point representation noise."""
     if not (isinstance(a, (int, float)) and isinstance(b, (int, float))):
         return False
     if isinstance(a, bool) or isinstance(b, bool):
-        return a == b
+        return False
     fa, fb = float(a), float(b)
-    if fa == fb == 0:
-        return True
-    return abs(fa - fb) <= rtol * max(abs(fa), abs(fb))
+    return math.isfinite(fa) and math.isfinite(fb) and math.isclose(fa, fb, rel_tol=0, abs_tol=1e-9)
 
 
 def _str_eq(a: Any, b: Any) -> bool:
@@ -74,15 +72,20 @@ def _table_eq(a: dict, b: dict) -> bool:
     if len(ar) != len(br):
         return False
     # Validate each row has the required number of cells matching column count
-    if any(not isinstance(r, list) or len(r) != len(ac) for r in ar + br if isinstance(r, list)):
+    if any(not isinstance(r, list) or len(r) != len(ac) for r in ar + br):
         return False
     # Align columns if they are a permutation of each other
     an = [_fold(c) for c in ac]
     bn = [_fold(c) for c in bc]
     indices = [an.index(c) for c in bn] if len(set(an)) == len(an) and set(an) == set(bn) else list(range(len(bc)))
-    key_a = lambda r: json.dumps([_fold(r[i]) for i in indices], ensure_ascii=False, default=str, sort_keys=True)
-    key_b = lambda r: json.dumps([_fold(x) for x in r], ensure_ascii=False, default=str, sort_keys=True)
-    return sorted(key_a(r) for r in ar) == sorted(key_b(r) for r in br)
+    remaining = list(br)
+    for row in ar:
+        aligned = [row[i] for i in indices]
+        match = next((i for i, candidate in enumerate(remaining) if _list_eq(aligned, candidate)), None)
+        if match is None:
+            return False
+        remaining.pop(match)
+    return not remaining
 
 
 def _val_eq(a: Any, b: Any) -> bool:
@@ -107,9 +110,6 @@ def answers_match(pred: dict, gold: dict) -> bool:
         return True
 
     if pt != gt:
-        # Allow number ↔ percent confusion if values match
-        if set([pt, gt]) == {"number", "percent"}:
-            return _num_eq(pa, ga)
         return False
 
     if pt in ("number", "percent"):
@@ -119,7 +119,7 @@ def answers_match(pred: dict, gold: dict) -> bool:
     if pt == "date":
         return str(pa) == str(ga)
     if pt == "boolean":
-        return bool(pa) == bool(ga)
+        return isinstance(pa, bool) and isinstance(ga, bool) and pa == ga
     if pt == "list":
         if not (isinstance(pa, list) and isinstance(ga, list)):
             return False

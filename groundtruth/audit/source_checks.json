@@ -1,0 +1,25 @@
+{
+  "dev_002": {
+    "lines": 85241,
+    "orders": 53164,
+    "valid_orders": 51889
+  },
+  "dev_005": {
+    "lines": 75970,
+    "orders": 40330,
+    "valid_orders": 39576
+  },
+  "dev_004": {
+    "lines": 32869,
+    "orders": 14681,
+    "return_orders": 95
+  },
+  "dev_006": {
+    "orders": 37833,
+    "lines": 71061,
+    "lot_and_stock_card_balances_match": true
+  },
+  "dev_009": {
+    "orders": 22490
+  }
+}

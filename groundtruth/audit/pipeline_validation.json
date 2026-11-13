@@ -1,0 +1,79 @@
+{
+  "engine": "duckdb",
+  "loader": "src.ingest.load_business",
+  "canon_names": false,
+  "official_score": null,
+  "businesses": {
+    "dev_001": {
+      "questions": 87,
+      "sql_executed_and_reconciled": 83,
+      "unanswerable": 4
+    },
+    "dev_002": {
+      "questions": 41,
+      "sql_executed_and_reconciled": 37,
+      "unanswerable": 4
+    },
+    "dev_003": {
+      "questions": 129,
+      "sql_executed_and_reconciled": 126,
+      "unanswerable": 3
+    },
+    "dev_004": {
+      "questions": 96,
+      "sql_executed_and_reconciled": 91,
+      "unanswerable": 5
+    },
+    "dev_005": {
+      "questions": 87,
+      "sql_executed_and_reconciled": 85,
+      "unanswerable": 2
+    },
+    "dev_006": {
+      "questions": 111,
+      "sql_executed_and_reconciled": 108,
+      "unanswerable": 3
+    },
+    "dev_007": {
+      "questions": 60,
+      "sql_executed_and_reconciled": 58,
+      "unanswerable": 2
+    },
+    "dev_008": {
+      "questions": 99,
+      "sql_executed_and_reconciled": 95,
+      "unanswerable": 4
+    },
+    "dev_009": {
+      "questions": 21,
+      "sql_executed_and_reconciled": 21,
+      "unanswerable": 0
+    },
+    "dev_010": {
+      "questions": 59,
+      "sql_executed_and_reconciled": 58,
+      "unanswerable": 1
+    },
+    "dev_011": {
+      "questions": 40,
+      "sql_executed_and_reconciled": 40,
+      "unanswerable": 0
+    },
+    "dev_012": {
+      "questions": 50,
+      "sql_executed_and_reconciled": 48,
+      "unanswerable": 2
+    },
+    "dev_013": {
+      "questions": 57,
+      "sql_executed_and_reconciled": 54,
+      "unanswerable": 3
+    },
+    "dev_014": {
+      "questions": 63,
+      "sql_executed_and_reconciled": 61,
+      "unanswerable": 2
+    }
+  },
+  "errors": 0
+}

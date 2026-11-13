@@ -18,7 +18,15 @@ result/
 runs/
 *.jsonl
 !assets/*.jsonl
+!groundtruth/submission_dev001_dev014_full.jsonl
+!groundtruth/audit/reference_recalculated.jsonl
+!groundtruth/audit/reference_pipeline.jsonl
+!groundtruth/audit/answer_changes.jsonl
+!groundtruth/audit/baseline_answers.jsonl
+!groundtruth/legacy/*.jsonl
 *.sqlite
+*.duckdb
+groundtruth/.cache/
 *.xlsx
 *.csv
 
