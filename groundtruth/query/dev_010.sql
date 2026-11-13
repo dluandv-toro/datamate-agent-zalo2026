@@ -14,7 +14,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -44,7 +44,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -74,7 +74,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -107,7 +107,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -148,7 +148,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -183,7 +183,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -213,7 +213,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -246,7 +246,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -284,7 +284,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -314,7 +314,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -347,7 +347,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -382,7 +382,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -415,7 +415,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -453,7 +453,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -483,7 +483,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -518,7 +518,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -548,7 +548,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -581,7 +581,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -614,7 +614,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -649,7 +649,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -684,7 +684,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -717,7 +717,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -755,7 +755,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -788,7 +788,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -832,7 +832,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -878,7 +878,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -908,7 +908,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -938,7 +938,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -971,7 +971,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -1001,7 +1001,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -1034,7 +1034,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -1064,7 +1064,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -1102,7 +1102,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -1137,7 +1137,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -1184,7 +1184,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -1219,7 +1219,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -1260,7 +1260,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -1290,7 +1290,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -1328,7 +1328,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -1363,7 +1363,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -1396,7 +1396,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -1426,7 +1426,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -1473,7 +1473,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -1506,7 +1506,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -1536,7 +1536,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -1566,7 +1566,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -1610,7 +1610,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -1643,7 +1643,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -1678,7 +1678,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -1711,7 +1711,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -1746,7 +1746,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -1776,7 +1776,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -1806,7 +1806,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -1841,7 +1841,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -1871,7 +1871,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -1906,7 +1906,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -1939,7 +1939,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),
@@ -1972,7 +1972,7 @@ FROM "san_pham" r
 WHERE TRUE
 ),
 "_headers" AS (
-SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
+SELECT r."Số CT" AS "oid", CAST(r."Date" AS DATE) AS "day", r."Mã thẻ" AS "customer_id", r."Thành tiền" AS "total", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER) AS "cancel", CAST(COALESCE(regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Xử lý" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER) AS "returned", r."Phương thức TT" AS "payment", r."Kênh đặt" AS "channel"
 FROM "don_hang" r
 WHERE TRUE
 ),

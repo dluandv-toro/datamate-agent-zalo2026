@@ -13,7 +13,7 @@ def customer(s):
     k=key(f"regexp_replace(CAST({s} AS VARCHAR), '\\s*[-(]?\\s*0?\\d[\\d .-]{{7,}}\\)?\\s*$', '')")
     return f"CASE WHEN {k} IN ('','khach_le','kl','le','vang_lai','khach_vang_lai') THEN NULL ELSE {k} END"
 def cancel(s):return f"CAST(COALESCE(regexp_matches({key(s)}, '(^|_)(huy|cancel[a-z]*|khong_giao_duoc)(_|$)'),FALSE) AS INTEGER)"
-def returned(s):return f"CAST(COALESCE(regexp_matches({key(s)}, 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra'),FALSE) AS INTEGER)"
+def returned(s):return f"CAST(COALESCE(regexp_matches({key(s)}, 'tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(^|_)khach_(mang_)?tra(_|$)|hang_tra'),FALSE) AS INTEGER)"
 def money(s):
     v=f"replace(replace(replace(lower(trim({s})), 'nghìn', 'k'), 'đ', ''), ' ', '')"
     n=f"TRY_CAST(replace(regexp_extract({v}, '^([+-]?[0-9]+[.,]?[0-9]*)', 1), ',', '.') AS DOUBLE)"

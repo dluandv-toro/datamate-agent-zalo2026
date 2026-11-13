@@ -6,6 +6,7 @@ Run from the repository root: python groundtruth/tools/build_reference.py --help
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sqlite3
@@ -22,6 +23,14 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from src.ingest import to_dates, to_number
 from src.utils import norm
+
+
+def rulebook_metadata(data):
+    path = data / "rulebook.md"
+    content = path.read_bytes()
+    if "bộ public test" not in content.decode("utf-8-sig").lower():
+        raise ValueError(f"Expected the public-test rulebook, not the train rulebook: {path}")
+    return {"path": str(path), "sha256": hashlib.sha256(content).hexdigest()}
 
 
 def fold(x):
@@ -92,7 +101,7 @@ def inherit(df, oid, cols):
 def status(s):
     k = s.fillna("").map(norm)
     cancelled = k.str.contains(r"(?:^|_)(?:huy|cancel\w*|khong_giao_duoc)(?:_|$)", regex=True)
-    returned = k.str.contains(r"tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|^khach_tra$|hang_tra", regex=True)
+    returned = k.str.contains(r"tra_hang|tra_lai|tra_ve|doi_tra|hoan_hang|hoan_tra|return|(?:^|_)khach_(?:mang_)?tra(?:_|$)|hang_tra", regex=True)
     return cancelled.astype(int), returned.astype(int)
 
 
@@ -319,6 +328,9 @@ def main():
     parser.add_argument("--reuse-db",action="store_true",help="Replay existing normalized DBs without rereading source files")
     parser.add_argument("--reuse-pipeline",action="store_true",help="Reuse DuckDB tables previously loaded by src.ingest")
     args=parser.parse_args();args.output.mkdir(parents=True,exist_ok=True)
+    rulebook_path=args.data/"rulebook.md"
+    if not rulebook_path.is_file():
+        raise FileNotFoundError(f"Missing public-test rulebook: {rulebook_path}")
     checks_path=args.output.parent/"audit"/"source_checks.json"
     reports=json.loads(checks_path.read_text()) if checks_path.exists() else {}
     for b in args.business:
@@ -327,6 +339,7 @@ def main():
         if old.exists() and not (target/f"{b}.sqlite").exists():
             old.rename(target/f"{b}.sqlite");old.parent.rmdir()
         with sqlite3.connect(target/f"{b}.sqlite") as db:
+            put(db,"calendar",read(args.data/"calendar.csv"))
             if not args.reuse_db:
                 if b<"dev_007":
                     from reference_sources import build
@@ -365,6 +378,7 @@ def json_value(value):
 
 def export_references(data=ROOT/"public_test",output=ROOT/"groundtruth"/"query",businesses=None):
     from reference_queries import restaurant_plans,commerce_plans,phone_plans,repair_plans,baby_plans
+    rulebook=rulebook_metadata(data)
     questions=[json.loads(s) for s in (data/"questions.jsonl").read_text().splitlines() if s.strip()]
     legacy=[json.loads(s) for s in (ROOT/"groundtruth"/"legacy"/"groundtruth_dev_001_006.jsonl").read_text().splitlines() if s.strip()]
     baseline=output.parent/"audit"/"baseline_answers.jsonl"
@@ -382,9 +396,6 @@ def export_references(data=ROOT/"public_test",output=ROOT/"groundtruth"/"query",
         qs=[q for q in questions if q["business_id"]==b]
         if b<"dev_007":
             plans={i:old_by_id[q["id"]].get("sql") for i,q in enumerate(qs)}
-            # Sales frequency does not establish customer loyalty (§7).
-            for i,q in enumerate(qs):
-                if q["id"]=="q_735ea0888aab":plans[i]=None
         elif b in ["dev_007","dev_008"]:plans=restaurant_plans(b,qs)
         elif b in ["dev_009","dev_010"]:plans=commerce_plans(b,qs)
         elif b in ["dev_011","dev_014"]:plans=phone_plans(b,qs)
@@ -434,7 +445,7 @@ def export_references(data=ROOT/"public_test",output=ROOT/"groundtruth"/"query",
         selected=[r for r in submissions if r["id"] in {q["id"] for q in questions if q["business_id"]>="dev_007"}]
         dump_jsonl(output.parent/"submission_dev007_dev014_full.jsonl",selected)
     dump_jsonl(output.parent/"audit"/"answer_changes.jsonl",changes)
-    (output.parent/"audit"/"recalculation_report.json").write_text(json.dumps({"official_score":None,"businesses":report,"total":len(references),"changed":len(changes),"note":"SQL replay and source reconciliation are not an official leaderboard evaluation."},ensure_ascii=False,indent=2)+"\n")
+    (output.parent/"audit"/"recalculation_report.json").write_text(json.dumps({"official_score":None,"rulebook":rulebook,"businesses":report,"total":len(references),"changed":len(changes),"note":"SQL replay and source reconciliation are not an official leaderboard evaluation."},ensure_ascii=False,indent=2)+"\n")
     print(json.dumps(report,ensure_ascii=False,indent=2))
 
 

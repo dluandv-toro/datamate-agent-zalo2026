@@ -1,5 +1,9 @@
 {
   "official_score": null,
+  "rulebook": {
+    "path": "/Users/rmleader/datamate-agent-zalo2026/public_test/rulebook.md",
+    "sha256": "959ebb63b709fad68f7e8a339cde955c96b6e9af2e48141db3ad5a2429510e10"
+  },
   "businesses": {
     "dev_001": {
       "questions": 87,
@@ -9,9 +13,9 @@
     },
     "dev_002": {
       "questions": 41,
-      "computed": 37,
-      "unanswerable": 4,
-      "changed": 2
+      "computed": 38,
+      "unanswerable": 3,
+      "changed": 1
     },
     "dev_003": {
       "questions": 129,
@@ -39,15 +43,15 @@
     },
     "dev_007": {
       "questions": 60,
-      "computed": 58,
-      "unanswerable": 2,
-      "changed": 1
+      "computed": 59,
+      "unanswerable": 1,
+      "changed": 0
     },
     "dev_008": {
       "questions": 99,
-      "computed": 95,
-      "unanswerable": 4,
-      "changed": 39
+      "computed": 96,
+      "unanswerable": 3,
+      "changed": 38
     },
     "dev_009": {
       "questions": 21,
@@ -65,13 +69,13 @@
       "questions": 40,
       "computed": 40,
       "unanswerable": 0,
-      "changed": 0
+      "changed": 8
     },
     "dev_012": {
       "questions": 50,
-      "computed": 48,
-      "unanswerable": 2,
-      "changed": 8
+      "computed": 49,
+      "unanswerable": 1,
+      "changed": 4
     },
     "dev_013": {
       "questions": 57,
@@ -83,10 +87,10 @@
       "questions": 63,
       "computed": 61,
       "unanswerable": 2,
-      "changed": 0
+      "changed": 19
     }
   },
   "total": 1000,
-  "changed": 65,
+  "changed": 85,
   "note": "SQL replay and source reconciliation are not an official leaderboard evaluation."
 }

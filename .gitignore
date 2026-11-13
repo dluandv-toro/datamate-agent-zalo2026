@@ -18,7 +18,7 @@ result/
 runs/
 *.jsonl
 !assets/*.jsonl
-!groundtruth/submission_dev001_dev014_full.jsonl
+!groundtruth/*.jsonl
 !groundtruth/audit/reference_recalculated.jsonl
 !groundtruth/audit/reference_pipeline.jsonl
 !groundtruth/audit/answer_changes.jsonl

@@ -21,5 +21,49 @@
   },
   "dev_009": {
     "orders": 22490
+  },
+  "dev_001": {
+    "lines": 90297,
+    "orders": 35564,
+    "valid_orders": 33952
+  },
+  "dev_003": {
+    "orders": 62839,
+    "lines": 100210,
+    "final_debt_matches_source": true
+  },
+  "dev_007": {
+    "raw_lines": 119070,
+    "orders": 32022,
+    "valid_orders": 31324,
+    "source_order_totals_match": true
+  },
+  "dev_008": {
+    "raw_lines": 151392,
+    "orders": 40154,
+    "valid_orders": 39238,
+    "source_order_totals_match": true
+  },
+  "dev_010": {
+    "orders": 25191,
+    "lines": 43935
+  },
+  "dev_011": {
+    "orders": 3819,
+    "lines": 6043,
+    "order_amount_less_discounts_trade_in_matches_payable": true
+  },
+  "dev_012": {
+    "repair_visits": 6060,
+    "warranty_visits": 164
+  },
+  "dev_013": {
+    "lines": 20643,
+    "orders": 11834
+  },
+  "dev_014": {
+    "orders": 6334,
+    "lines": 10107,
+    "order_amount_less_discounts_trade_in_matches_payable": true
   }
 }

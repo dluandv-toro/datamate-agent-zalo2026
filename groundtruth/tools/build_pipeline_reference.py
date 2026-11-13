@@ -12,7 +12,7 @@ sys.path.insert(0,str(ROOT))
 from src.ingest import load_business
 from src.sqlexec import run_sql,to_answer
 from src.scoring import _num_eq
-from build_reference import dump_jsonl,pretty_sql,name_key
+from build_reference import dump_jsonl,pretty_sql,name_key,rulebook_metadata
 from pipeline_queries import make_layer,duck_sql
 
 
@@ -42,6 +42,10 @@ def pipeline_db(data,b,folder,reuse):
 
 def build(data=ROOT/'public_test',output=ROOT/'groundtruth'/'query',businesses=None,reuse=False):
     root=output.parent;folder=root/'.cache'/'pipeline';folder.mkdir(parents=True,exist_ok=True)
+    rulebook=rulebook_metadata(data)
+    reference_report=json.loads((root/'audit'/'recalculation_report.json').read_text())
+    if reference_report.get('rulebook',{}).get('sha256') != rulebook['sha256']:
+        raise ValueError('Reference answers were built with a different rulebook; rebuild the reference first')
     refs=[json.loads(s) for s in (root/'audit'/'reference_recalculated.jsonl').read_text().splitlines()]
     businesses=businesses or sorted({r['business_id'] for r in refs})
     errors=[];result=[];files={};counts={}
@@ -87,7 +91,7 @@ def build(data=ROOT/'public_test',output=ROOT/'groundtruth'/'query',businesses=N
         dump_jsonl(root/'submission_dev001_dev014_full.jsonl',submission)
         ids={r['id'] for r in result if r['business_id']>='dev_007'}
         dump_jsonl(root/'submission_dev007_dev014_full.jsonl',[r for r in submission if r['id'] in ids])
-    (root/'audit'/'pipeline_validation.json').write_text(json.dumps({'engine':'duckdb','loader':'src.ingest.load_business','canon_names':False,'official_score':None,'businesses':counts,'errors':0},ensure_ascii=False,indent=2)+'\n')
+    (root/'audit'/'pipeline_validation.json').write_text(json.dumps({'engine':'duckdb','loader':'src.ingest.load_business','canon_names':False,'official_score':None,'rulebook':rulebook,'businesses':counts,'errors':0},ensure_ascii=False,indent=2)+'\n')
     return True
 
 

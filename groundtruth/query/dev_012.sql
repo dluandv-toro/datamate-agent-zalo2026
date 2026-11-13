@@ -327,7 +327,7 @@ LIMIT 1;
 -- id: q_4e280a1755de | index: 21 | as_of_date: 2026-08-31
 -- question: Lượt xe sửa điện tháng 8/25 bnhiu?
 -- TYPE: number
--- result: 26
+-- result: 25
 WITH "repairs" AS (
 SELECT CAST(r."Ngày" AS DATE) AS "day", r."Tiền" AS "amount", regexp_replace(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Thợ" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '^(a_|anh_)', '') AS "mechanic", upper(regexp_replace(regexp_extract(r."Xe", '[0-9]{2}\s*[A-Za-z][0-9]?\s*[-.]?\s*[0-9]{3}[.]?[0-9]{2}', 0), '[^A-Za-z0-9]', '', 'g')) AS "plate", CASE trim(regexp_replace(replace(strip_accents(lower(CAST(regexp_replace(r."Xe", '[0-9].*$', '') AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_') WHEN 'airblade' THEN 'Air Blade' WHEN 'air_blade' THEN 'Air Blade' WHEN 'ab' THEN 'Air Blade' WHEN 'wave_alpha' THEN 'Wave Alpha' WHEN 'wave' THEN 'Wave Alpha' WHEN 'alpha' THEN 'Wave Alpha' WHEN 'wave_rsx' THEN 'Wave RSX' WHEN 'rsx' THEN 'Wave RSX' WHEN 'sh_mode' THEN 'SH Mode' WHEN 'shmode' THEN 'SH Mode' WHEN 'ex' THEN 'Exciter' WHEN 'exciter' THEN 'Exciter' WHEN 'vision' THEN 'Vision' WHEN 'lead' THEN 'Lead' WHEN 'grande' THEN 'Grande' WHEN 'future' THEN 'Future' WHEN 'vario' THEN 'Vario' WHEN 'sirius' THEN 'Sirius' WHEN 'sirius_fi' THEN 'Sirius' WHEN 'winner' THEN 'Winner X' WHEN 'winner_x' THEN 'Winner X' WHEN 'janus' THEN 'Janus' WHEN 'sh' THEN 'SH' END AS "model", trim(regexp_replace(replace(strip_accents(lower(CAST(r."Làm gì" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_') AS "work", CAST(r."Tiền"=0 AND regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Ghi chú" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'),'bao_hanh|bh') AS INTEGER) AS "warranty"
 FROM "sosuaxe_all" r
@@ -335,7 +335,7 @@ WHERE TRUE
 )
 SELECT COUNT(*)
 FROM repairs
-WHERE day BETWEEN '2025-08-01' AND '2025-08-31' AND 1=1 AND work LIKE '%dien%';
+WHERE day BETWEEN '2025-08-01' AND '2025-08-31' AND 1=1 AND warranty=0 AND work LIKE '%dien%';
 
 -- id: q_508b7320c153 | index: 22 | as_of_date: 2026-08-31
 -- question: Trong quý 3 năm 2025, doanh thu của cửa hàng được bao nhiêu tiền?
@@ -359,11 +359,11 @@ SELECT CAST(r."Ngày" AS DATE) AS "day", r."Tiền" AS "amount", regexp_replace(
 FROM "sosuaxe_all" r
 WHERE TRUE
 )
-SELECT ROUND(AVG(n),2)
-FROM (SELECT day,COUNT(*) n
+SELECT ROUND(1.0*(SELECT COUNT(*)
 FROM repairs
-WHERE day BETWEEN '2026-03-01' AND '2026-03-31' AND strftime(CAST(day AS DATE),'%w')='3'
-GROUP BY day);
+WHERE day BETWEEN '2026-03-01' AND '2026-03-31' AND strftime(CAST(day AS DATE),'%w')='3')/NULLIF((SELECT COUNT(*)
+FROM calendar
+WHERE date BETWEEN '2026-03-01' AND '2026-03-31' AND strftime(CAST(date AS DATE),'%w')='3'),0),2);
 
 -- id: q_5ec7806c7f29 | index: 24 | as_of_date: 2026-08-31
 -- question: Trong tháng 1/2026, bao nhiêu xe Air Blade khác nhau vào tiệm?
@@ -431,12 +431,12 @@ WHERE TRUE
 )
 SELECT COUNT(*)
 FROM repairs
-WHERE day BETWEEN '2025-09-01' AND '2025-09-30' AND 1=1 AND (work LIKE '%lap%' OR work LIKE '%hop_so%');
+WHERE day BETWEEN '2025-09-01' AND '2025-09-30' AND 1=1 AND warranty=0 AND (work LIKE '%lap%' OR work LIKE '%hop_so%');
 
 -- id: q_7f91e434b0fc | index: 29 | as_of_date: 2026-08-31
 -- question: Tháng 10 năm 2025 có mấy chiếc xe vô sửa từ 2 lần trở lênn?
 -- TYPE: number
--- result: 44
+-- result: 33
 WITH "repairs" AS (
 SELECT CAST(r."Ngày" AS DATE) AS "day", r."Tiền" AS "amount", regexp_replace(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Thợ" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '^(a_|anh_)', '') AS "mechanic", upper(regexp_replace(regexp_extract(r."Xe", '[0-9]{2}\s*[A-Za-z][0-9]?\s*[-.]?\s*[0-9]{3}[.]?[0-9]{2}', 0), '[^A-Za-z0-9]', '', 'g')) AS "plate", CASE trim(regexp_replace(replace(strip_accents(lower(CAST(regexp_replace(r."Xe", '[0-9].*$', '') AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_') WHEN 'airblade' THEN 'Air Blade' WHEN 'air_blade' THEN 'Air Blade' WHEN 'ab' THEN 'Air Blade' WHEN 'wave_alpha' THEN 'Wave Alpha' WHEN 'wave' THEN 'Wave Alpha' WHEN 'alpha' THEN 'Wave Alpha' WHEN 'wave_rsx' THEN 'Wave RSX' WHEN 'rsx' THEN 'Wave RSX' WHEN 'sh_mode' THEN 'SH Mode' WHEN 'shmode' THEN 'SH Mode' WHEN 'ex' THEN 'Exciter' WHEN 'exciter' THEN 'Exciter' WHEN 'vision' THEN 'Vision' WHEN 'lead' THEN 'Lead' WHEN 'grande' THEN 'Grande' WHEN 'future' THEN 'Future' WHEN 'vario' THEN 'Vario' WHEN 'sirius' THEN 'Sirius' WHEN 'sirius_fi' THEN 'Sirius' WHEN 'winner' THEN 'Winner X' WHEN 'winner_x' THEN 'Winner X' WHEN 'janus' THEN 'Janus' WHEN 'sh' THEN 'SH' END AS "model", trim(regexp_replace(replace(strip_accents(lower(CAST(r."Làm gì" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_') AS "work", CAST(r."Tiền"=0 AND regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Ghi chú" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'),'bao_hanh|bh') AS INTEGER) AS "warranty"
 FROM "sosuaxe_all" r
@@ -445,7 +445,7 @@ WHERE TRUE
 SELECT COUNT(*)
 FROM (SELECT plate
 FROM repairs
-WHERE day BETWEEN '2025-10-01' AND '2025-10-31'
+WHERE day BETWEEN '2025-10-01' AND '2025-10-31' AND amount>0
 GROUP BY plate
 HAVING COUNT(*)>=2);
 
@@ -471,11 +471,11 @@ SELECT CAST(r."Ngày" AS DATE) AS "day", r."Tiền" AS "amount", regexp_replace(
 FROM "sosuaxe_all" r
 WHERE TRUE
 )
-SELECT ROUND(AVG(n),2)
-FROM (SELECT day,COUNT(*) n
+SELECT ROUND(1.0*(SELECT COUNT(*)
 FROM repairs
-WHERE day BETWEEN '2026-08-01' AND '2026-08-31' AND strftime(CAST(day AS DATE),'%w')='2'
-GROUP BY day);
+WHERE day BETWEEN '2026-08-01' AND '2026-08-31' AND strftime(CAST(day AS DATE),'%w')='2')/NULLIF((SELECT COUNT(*)
+FROM calendar
+WHERE date BETWEEN '2026-08-01' AND '2026-08-31' AND strftime(CAST(date AS DATE),'%w')='2'),0),2);
 
 -- id: q_99f979b5d0b4 | index: 32 | as_of_date: 2026-08-31
 -- question: So với tháng trước đó, 7/2026 dthu lên hay xuống mấy %?
@@ -508,8 +508,25 @@ WHERE day BETWEEN '2026-08-01' AND '2026-08-31' AND 1=1 AND mechanic='an';
 
 -- id: q_a225dc12182c | index: 34 | as_of_date: 2026-08-31
 -- question: Trong tháng 9/2025, ai là thợ chăm chỉ nhất?
--- TYPE: unanswerable
--- unanswerable: Dữ liệu phát hành không ghi thông tin hoặc tiêu chí khách quan cần để trả lời câu hỏi này.
+-- TYPE: string
+-- result: "Hà Loan Đạt"
+WITH "staff" AS (
+SELECT r."Họ tên" AS "name", r."Hoa hồng (%)" AS "rate", regexp_extract(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Họ tên" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '([^_]+)$', 1) AS "mechanic"
+FROM "danhsachtho" r
+WHERE TRUE
+),
+"repairs" AS (
+SELECT CAST(r."Ngày" AS DATE) AS "day", r."Tiền" AS "amount", regexp_replace(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Thợ" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '^(a_|anh_)', '') AS "mechanic", upper(regexp_replace(regexp_extract(r."Xe", '[0-9]{2}\s*[A-Za-z][0-9]?\s*[-.]?\s*[0-9]{3}[.]?[0-9]{2}', 0), '[^A-Za-z0-9]', '', 'g')) AS "plate", CASE trim(regexp_replace(replace(strip_accents(lower(CAST(regexp_replace(r."Xe", '[0-9].*$', '') AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_') WHEN 'airblade' THEN 'Air Blade' WHEN 'air_blade' THEN 'Air Blade' WHEN 'ab' THEN 'Air Blade' WHEN 'wave_alpha' THEN 'Wave Alpha' WHEN 'wave' THEN 'Wave Alpha' WHEN 'alpha' THEN 'Wave Alpha' WHEN 'wave_rsx' THEN 'Wave RSX' WHEN 'rsx' THEN 'Wave RSX' WHEN 'sh_mode' THEN 'SH Mode' WHEN 'shmode' THEN 'SH Mode' WHEN 'ex' THEN 'Exciter' WHEN 'exciter' THEN 'Exciter' WHEN 'vision' THEN 'Vision' WHEN 'lead' THEN 'Lead' WHEN 'grande' THEN 'Grande' WHEN 'future' THEN 'Future' WHEN 'vario' THEN 'Vario' WHEN 'sirius' THEN 'Sirius' WHEN 'sirius_fi' THEN 'Sirius' WHEN 'winner' THEN 'Winner X' WHEN 'winner_x' THEN 'Winner X' WHEN 'janus' THEN 'Janus' WHEN 'sh' THEN 'SH' END AS "model", trim(regexp_replace(replace(strip_accents(lower(CAST(r."Làm gì" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_') AS "work", CAST(r."Tiền"=0 AND regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Ghi chú" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'),'bao_hanh|bh') AS INTEGER) AS "warranty"
+FROM "sosuaxe_all" r
+WHERE TRUE
+)
+SELECT ANY_VALUE(name) AS name
+FROM repairs
+JOIN staff USING(mechanic)
+WHERE day BETWEEN '2025-09-01' AND '2025-09-30'
+GROUP BY mechanic
+ORDER BY COUNT(DISTINCT day) DESC,ANY_VALUE(name)
+LIMIT 1;
 
 -- id: q_ad512cd0cb75 | index: 35 | as_of_date: 2026-08-31
 -- question: 3/26 thợ mô làm ra nhiều tiền nhất rứa?
@@ -606,7 +623,7 @@ WHERE day BETWEEN '2025-12-01' AND '2025-12-31' AND model='Wave Alpha';
 -- id: q_c3158f13ca1c | index: 40 | as_of_date: 2026-08-31
 -- question: Th9/2025 đến hết th11/2025 tiệm có bnhiu xe khách quen, tức xe vô sửa từ 2 lần trở lên z?
 -- TYPE: number
--- result: 220
+-- result: 200
 WITH "repairs" AS (
 SELECT CAST(r."Ngày" AS DATE) AS "day", r."Tiền" AS "amount", regexp_replace(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Thợ" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '^(a_|anh_)', '') AS "mechanic", upper(regexp_replace(regexp_extract(r."Xe", '[0-9]{2}\s*[A-Za-z][0-9]?\s*[-.]?\s*[0-9]{3}[.]?[0-9]{2}', 0), '[^A-Za-z0-9]', '', 'g')) AS "plate", CASE trim(regexp_replace(replace(strip_accents(lower(CAST(regexp_replace(r."Xe", '[0-9].*$', '') AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_') WHEN 'airblade' THEN 'Air Blade' WHEN 'air_blade' THEN 'Air Blade' WHEN 'ab' THEN 'Air Blade' WHEN 'wave_alpha' THEN 'Wave Alpha' WHEN 'wave' THEN 'Wave Alpha' WHEN 'alpha' THEN 'Wave Alpha' WHEN 'wave_rsx' THEN 'Wave RSX' WHEN 'rsx' THEN 'Wave RSX' WHEN 'sh_mode' THEN 'SH Mode' WHEN 'shmode' THEN 'SH Mode' WHEN 'ex' THEN 'Exciter' WHEN 'exciter' THEN 'Exciter' WHEN 'vision' THEN 'Vision' WHEN 'lead' THEN 'Lead' WHEN 'grande' THEN 'Grande' WHEN 'future' THEN 'Future' WHEN 'vario' THEN 'Vario' WHEN 'sirius' THEN 'Sirius' WHEN 'sirius_fi' THEN 'Sirius' WHEN 'winner' THEN 'Winner X' WHEN 'winner_x' THEN 'Winner X' WHEN 'janus' THEN 'Janus' WHEN 'sh' THEN 'SH' END AS "model", trim(regexp_replace(replace(strip_accents(lower(CAST(r."Làm gì" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_') AS "work", CAST(r."Tiền"=0 AND regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Ghi chú" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'),'bao_hanh|bh') AS INTEGER) AS "warranty"
 FROM "sosuaxe_all" r
@@ -615,14 +632,14 @@ WHERE TRUE
 SELECT COUNT(*)
 FROM (SELECT plate
 FROM repairs
-WHERE day BETWEEN '2025-09-01' AND '2025-11-30'
+WHERE day BETWEEN '2025-09-01' AND '2025-11-30' AND amount>0
 GROUP BY plate
 HAVING COUNT(*)>=2);
 
 -- id: q_c38425d8aec8 | index: 41 | as_of_date: 2026-08-31
 -- question: Tháng ni bnhiu phiếu sửa có vá ruột xe rứa?
 -- TYPE: number
--- result: 101
+-- result: 98
 WITH "repairs" AS (
 SELECT CAST(r."Ngày" AS DATE) AS "day", r."Tiền" AS "amount", regexp_replace(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Thợ" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'), '^(a_|anh_)', '') AS "mechanic", upper(regexp_replace(regexp_extract(r."Xe", '[0-9]{2}\s*[A-Za-z][0-9]?\s*[-.]?\s*[0-9]{3}[.]?[0-9]{2}', 0), '[^A-Za-z0-9]', '', 'g')) AS "plate", CASE trim(regexp_replace(replace(strip_accents(lower(CAST(regexp_replace(r."Xe", '[0-9].*$', '') AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_') WHEN 'airblade' THEN 'Air Blade' WHEN 'air_blade' THEN 'Air Blade' WHEN 'ab' THEN 'Air Blade' WHEN 'wave_alpha' THEN 'Wave Alpha' WHEN 'wave' THEN 'Wave Alpha' WHEN 'alpha' THEN 'Wave Alpha' WHEN 'wave_rsx' THEN 'Wave RSX' WHEN 'rsx' THEN 'Wave RSX' WHEN 'sh_mode' THEN 'SH Mode' WHEN 'shmode' THEN 'SH Mode' WHEN 'ex' THEN 'Exciter' WHEN 'exciter' THEN 'Exciter' WHEN 'vision' THEN 'Vision' WHEN 'lead' THEN 'Lead' WHEN 'grande' THEN 'Grande' WHEN 'future' THEN 'Future' WHEN 'vario' THEN 'Vario' WHEN 'sirius' THEN 'Sirius' WHEN 'sirius_fi' THEN 'Sirius' WHEN 'winner' THEN 'Winner X' WHEN 'winner_x' THEN 'Winner X' WHEN 'janus' THEN 'Janus' WHEN 'sh' THEN 'SH' END AS "model", trim(regexp_replace(replace(strip_accents(lower(CAST(r."Làm gì" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_') AS "work", CAST(r."Tiền"=0 AND regexp_matches(trim(regexp_replace(replace(strip_accents(lower(CAST(r."Ghi chú" AS VARCHAR))), 'đ', 'd'), '[^a-z0-9]+', '_', 'g'), '_'),'bao_hanh|bh') AS INTEGER) AS "warranty"
 FROM "sosuaxe_all" r
@@ -630,7 +647,7 @@ WHERE TRUE
 )
 SELECT COUNT(*)
 FROM repairs
-WHERE day BETWEEN '2026-08-01' AND '2026-08-31' AND 1=1 AND instr('_'||work||'_', '_va_')>0;
+WHERE day BETWEEN '2026-08-01' AND '2026-08-31' AND 1=1 AND warranty=0 AND instr('_'||work||'_', '_va_')>0;
 
 -- id: q_c69505022fd3 | index: 42 | as_of_date: 2026-08-31
 -- question: e ơi cko a xin cái bảng tien hoa hồng kua mọi thợ th11/2025 nha, xep tu cao xuong thap

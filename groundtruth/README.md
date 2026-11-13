@@ -2,6 +2,8 @@
 
 Bản tính lại từ dữ liệu phát hành trong `public_test/`, đủ **1.000 câu**. Đây là đáp án tham chiếu nội bộ, **chưa phải đáp án chính thức**. Không có đáp án ẩn hoặc kết quả chấm từng câu để xác nhận điểm leaderboard bằng 1.
 
+Bản hiện tại áp dụng **`public_test/rulebook.md`** vừa được bổ sung. So với bản đã nộp được 0,93 (`1c5aed4`), có **35 câu thay đổi kết quả hoặc type**: 27 câu ở dev_011/dev_014 do trước đây bỏ sót ghi chú trả hàng “khách mang trả”, 4 câu có định nghĩa xếp hạng trong rulebook public, và 4 câu sửa xe phải loại bảo hành khỏi số lượt làm việc/khách quen. Ngoài ra, 4 câu chỉ đổi cách viết tên khách sang cách viết khác có trong dữ liệu. Theo công thức +1/−1, sửa đúng 35 câu trên 1.000 câu tương ứng tăng 0,07; đây là đối chiếu mức chênh, chưa phải kết quả chấm mới.
+
 ## Chỉ cần dùng những gì?
 
 Hằng ngày chỉ cần bản nộp `submission_dev001_dev014_full.jsonl` và thư mục `query/`. Bản nộp 449 câu là tùy chọn.
@@ -15,7 +17,7 @@ Hằng ngày chỉ cần bản nộp `submission_dev001_dev014_full.jsonl` và t
 - `query/dev_001.sql` đến `query/dev_014.sql`: **đúng 14 file SQL**, mỗi business một file. Mỗi khối có ID, câu hỏi, `as_of_date`, type và kết quả tính lại. Câu `unanswerable` có chú thích lý do, không có truy vấn giả trả về đáp án cố định.
 - `audit/reference_pipeline.jsonl`: câu hỏi, đáp án và SQL **DuckDB** tương ứng các file trên.
 - `audit/reference_recalculated.jsonl`: phép tính độc lập trên database SQLite chuẩn hóa, dùng để đối chiếu với SQL pipeline.
-- `audit/answer_changes.jsonl`: các mục thay đổi so với bản trước, có giá trị cũ/mới và ID. Có cả thay đổi cách viết tên và nhiễu số thực; số mục thay đổi không phải số câu được xác nhận sai trên leaderboard.
+- `audit/answer_changes.jsonl`: các mục thay đổi so với baseline ban đầu (bản trước lần nộp 0,93), có giá trị cũ/mới và ID. Có cả thay đổi cách viết tên và nhiễu số thực; số mục thay đổi không phải số câu được xác nhận sai trên leaderboard.
 - `audit/pipeline_validation.json`: số truy vấn thực thi và khớp phép tính độc lập theo business; `official_score` để `null`.
 - `audit/baseline_answers.jsonl`: đáp án cũ để so sánh và tái tạo lịch sử thay đổi.
 
@@ -37,7 +39,7 @@ Chạy từ thư mục gốc repository, trong môi trường đã cài `pandas`
 python groundtruth/tools/build_reference.py --data public_test
 ```
 
-Quy trình dựng lại database độc lập, tính đủ 1.000 đáp án, gọi chính `load_business()` để đọc dữ liệu như pipeline, thực thi SQL DuckDB và đối chiếu kết quả. Chỉ khi mọi truy vấn của các business đã chọn khớp mới xuất file SQL cuối cùng.
+Quy trình yêu cầu `public_test/rulebook.md`, ghi SHA-256 của rulebook vào báo cáo, dựng lại database độc lập, tính đủ 1.000 đáp án, gọi chính `load_business()` để đọc dữ liệu như pipeline, thực thi SQL DuckDB và đối chiếu kết quả. Chỉ khi mọi truy vấn của các business đã chọn khớp mới xuất file SQL cuối cùng. Bước kiểm tra pipeline từ chối đáp án tham chiếu đã dựng với rulebook có SHA-256 khác.
 
 Sau khi đã dựng dữ liệu, có thể tái sinh và kiểm tra SQL bằng cache:
 
@@ -79,12 +81,13 @@ finally:
 ## Những phần đã kiểm tra
 
 - Đủ 551 câu dev_001–dev_006 và 449 câu dev_007–dev_014, không trùng hoặc thiếu ID.
-- 965 SQL DuckDB thực thi được và khớp kết quả tính độc lập; 35 câu không đủ thông tin/tiêu chí để trả lời. Khớp số theo giá trị, không dùng sai số 1%.
+- 969 SQL DuckDB thực thi được và khớp kết quả tính độc lập; 31 câu không đủ thông tin để trả lời. Khớp số theo giá trị, không dùng sai số 1%.
+- Xếp hạng theo rulebook public: trung thành theo số ngày mua, ưa chuộng theo số đơn, hay đổi ý theo số đơn huỷ, thợ chăm chỉ theo số ngày làm việc (kể cả bảo hành).
 - Dev_003: giá vốn dòng bán bằng giá vốn **một đơn vị bán** nhân số lượng theo đơn vị bán; đối chiếu công nợ cuối kỳ với cột nguồn.
 - Dev_005: quy đổi nhiều cấp, bao gồm đơn vị ingest tách sang cột `Tỉ lệ quy đổi (đơn vị ghi kèm)`.
 - Dev_006: tồn theo lô khớp thẻ kho; nợ theo ngày hỏi tính các lần thu đến ngày đó.
 - Dev_007–dev_008: tổng thành tiền dòng hàng khớp tổng tiền hàng nguồn của từng đơn; loại cả đơn nếu có trả hàng.
-- Dev_011 và dev_014: tổng dòng hàng trừ bớt và giá thu máy cũ khớp tiền khách phải trả.
-- Dev_012: gộp cách viết dòng xe, nhận diện biển số và các cách ghi việc sửa xe; mỗi dòng là một lượt, giữ cả lượt có nội dung giống nhau.
+- Dev_011 và dev_014: nhận diện cả ghi chú “khách mang trả”, loại toàn bộ đơn trả khỏi doanh thu/số đơn hợp lệ; tổng dòng hàng trừ bớt và giá thu máy cũ khớp tiền khách phải trả.
+- Dev_012: gộp cách viết dòng xe, nhận diện biển số và các cách ghi việc sửa xe; mỗi dòng là một lượt, giữ cả lượt có nội dung giống nhau. Số lượt làm từng việc không tính bảo hành; khách quen chỉ tính các phiếu có thu tiền. Trung bình theo thứ chia cho mọi ngày thứ đó trong kỳ, kể cả ngày không có phiếu.
 
 Đối chiếu hai cách tính giúp phát hiện lỗi xử lý dữ liệu và SQL. Các cách hiểu ngôn ngữ hoặc tiêu chí không được ghi rõ vẫn cần đánh giá bằng đáp án chính thức. Không dùng nhãn public test này để fine-tune hoặc đưa vào ngân hàng few-shot.
