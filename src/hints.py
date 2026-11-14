@@ -173,6 +173,7 @@ def grain_hints(question, meta=None):
     if GROSS_PROFIT.search(t) and not NET_PROFIT.search(t):
         out.append("GROSS PROFIT (lãi gộp, rulebook): revenue of valid sale lines - SUM(quantity in the SALE unit * cost recorded on the sale line), line by line: "
                    "that cost is per sale unit (the unit of the unit price), so never multiply it by a base-unit quantity (qty of v_sales). "
+                   "When a raw sale-line table (e.g. chi_tiet_don) stores historical cost per sale unit (e.g. GiaVonLucBan), query that raw line table directly joined ONLY to valid order IDs (e.g. v_orders USING (order_id) or the header table with NOT _huy AND NOT _tra) and compute SUM(line_amount) - SUM(sale_qty * GiaVonLucBan) — NEVER join v_sales to chi_tiet_don on order_id alone (which duplicates multi-line orders) and NEVER multiply v_sales.qty by GiaVonLucBan. "
                    "Do NOT subtract operating expenses (chi phí) when computing gross profit.")
     elif NET_PROFIT.search(t) or re.search(r"(?:^|_)loi_nhuan(?:_|$)", t):
         out.append("NET PROFIT (lãi ròng / lời thật, rulebook): gross profit (revenue minus sale-line COGS) minus SUM(expenses) dated in the period. "
@@ -180,9 +181,10 @@ def grain_hints(question, meta=None):
     if TRIPS.search(t):
         out.append("DELIVERY TRIPS (rulebook): each trip (đợt, 'Lượt giao') of each order counts once: COUNT(DISTINCT (order id, trip number)) over the delivery log rows dated in the period.")
     if ORDER_PAY.search(t):
-        out.append("ORDER PAYABLE GRAIN (rulebook): order-level payment/discount/trade-in columns (Khách trả, Bớt, Chiết khấu, Thu máy cũ) repeat on every item line of a multi-line order (same Mã đơn / STT): "
-                   "ALWAYS deduplicate the sales table to 1 row per order (GROUP BY order_id / STT using MAX(col), or query v_orders) BEFORE summing or joining companion tables like thumaycu! "
-                   "When querying a trade-in table (thumaycu), join valid non-cancelled orders (v_orders ON CAST(TRY_CAST(\"Trừ vào (STT sổ bán)\" AS BIGINT) AS VARCHAR) = order_id WHERE NOT is_cancelled AND NOT is_returned) when the question asks about valid orders or customer spend.")
+        out.append("ORDER PAYABLE GRAIN (rulebook): v_orders.revenue is the sum of line amounts BEFORE order-level discounts (Bớt, Chiết khấu) and trade-ins (Thu máy cũ). "
+                   "When asked how much customers pay ('khách phải trả', 'khách trả', 'trừ tiền bớt', 'trừ thu máy cũ'), NEVER use v_orders.revenue if the raw sales table has a payable column (e.g. \"Khách trả\"): "
+                   "query the raw sales table where NOT _don_huy AND NOT _don_tra (filtering by the order's date <= today/window), deduplicated to 1 row per order (GROUP BY order_id / \"STT\" using MAX(\"Khách trả\")), BEFORE summing or joining companion tables like thumaycu! "
+                   "When querying a trade-in table (thumaycu), join valid non-cancelled orders (v_orders ON CAST(TRY_CAST(\"Trừ vào (STT sổ bán)\" AS BIGINT) AS VARCHAR) = order_id) when the question asks about valid orders or customer spend.")
     if DUE_DATE_LOG.search(t):
         out.append("GRAIN: Credit due-date / companion log (Sổ hạn nợ / sohanno): companion tables that only store (Mã đơn hàng, Ngày phải trả) do NOT have order_date or cancelled status and contain future orders beyond today! "
                    "You MUST JOIN v_orders (or the sales table) ON Mã đơn hàng = order_id and filter order_date <= today AND NOT is_cancelled (and NOT is_returned). "
@@ -199,17 +201,18 @@ def grain_hints(question, meta=None):
     has_tho_table = bool(meta and any("tho" in ckey(tab.get("name", "")) for tab in meta.get("tables", [])))
     if WORKER_JOIN.search(t) or (has_tho_table and re.search(r"(?:^|_)(?:ten|nguoi|ai|doanh_thu_theo|hoa_hong|hue_hong|sua|lam)(?:_|$)", t)):
         out.append("WORKER NAME JOIN & COMMISSION (rulebook): when the repair/transaction log stores short nicknames ('Đạt', 'A.Đạt', 'a Phúc') alongside a staff lookup table (DanhSachTho), "
-                   "join the lookup table matching regexp_replace(lower(trim(log_col)), '^(a\\.?\\s*|anh\\s+|chi\\s+|c\\.?\\s*)', '') = lower(regexp_extract(full_name, '[^\\s]+$')) and always output the full name from the lookup table. "
+                   "join the lookup table matching lower(regexp_extract(trim(log_col), '[^.\\s]+$')) = lower(regexp_extract(trim(full_name), '[^.\\s]+$')) and always output the full name from the lookup table. "
                    "For 'Bảng hoa hồng thợ' or commission ranking (TYPE: table), return EXACTLY 2 columns: (full_name, ROUND(SUM(amount * rate))) ordered by commission DESC — do NOT include total revenue as a 3rd column unless explicitly requested.")
     if EXCLUSION_CUE.search(t):
         out.append("NULL-SAFE EXCLUSION: in SQL, NULL != 'x' and NULL NOT LIKE '%x%' drop rows whose column is NULL. Wrap nullable tag/note columns with COALESCE(col, '') (e.g. replace(strip_accents(lower(COALESCE(col, ''))), 'đ', 'd') NOT LIKE '%...%').")
     if INSTALLMENT_CUE.search(t) or (meta and "qua_han" in t and any(re.search(r"(?:^|_)(?:so_ky|han_gop|tra_gop|gop_thang)(?:_|$)", ckey(c[0])) for tab in meta.get("tables", []) for c in tab.get("columns", []))):
-        out.append("GRAIN: INSTALLMENT CONTRACTS & SCHEDULES (e.g. sono_tra_gop): in single-sheet installment ledgers mixing contracts and payments, contract header rows have \"Giá\" IS NOT NULL "
-                   "(order_id = CAST(TRY_CAST(\"STT\" AS BIGINT) AS VARCHAR), contract_date = TRY_CAST(\"Ngày\" AS DATE), price = \"Giá\", upfront = COALESCE(\"Trả trước\", 0), periods = CAST(\"Số kỳ\" AS INT), monthly = \"Góp/tháng\", due_day = CAST(\"Hạn góp (ngày)\" AS INT)); "
-                   "join v_orders on order_id (WHERE NOT is_cancelled AND NOT is_returned AND order_date <= as_of). Payment rows have \"Đã góp\" IS NOT NULL (pay_date = TRY_CAST(\"Ngày\" AS DATE), paid = \"Đã góp\"). "
-                   "Generate period n in 1..periods (LATERAL generate_series(1, periods)) with due_date = CAST(date_trunc('month', contract_date) + n * INTERVAL '1 month' + (due_day - 1) * INTERVAL '1 day' AS DATE). "
-                   "With paid_to_date = COALESCE(SUM(paid) FILTER (WHERE pay_date <= as_of), 0) per contract (STT), period n is unpaid if n * monthly > paid_to_date (remaining on period n = GREATEST(0, LEAST(monthly, n * monthly - paid_to_date))), "
-                   "overdue (quá hạn) as of as_of when due_date < as_of AND unpaid, and total remaining contract debt = GREATEST((price - upfront) - paid_to_date, 0).")
+        out.append("GRAIN: INSTALLMENT CONTRACTS & SCHEDULES (e.g. sono_tra_gop): in single-sheet installment ledgers mixing contracts and payments, \"Ngày\" is the contract date (copied onto continuation rows), while \"Ngày góp\" is the payment date (which may fall after as_of). Contract fields (\"Giá\", \"Trả trước\", \"Số kỳ\", \"Góp/tháng\", \"Hạn góp (ngày)\") appear only on the contract header row (where \"Giá\" IS NOT NULL), whereas \"Đã góp\" and \"Ngày góp\" appear on both the header and continuation rows (where \"Giá\" is NULL). "
+                   "ALWAYS aggregate per contract GROUP BY \"STT\" (and join v_orders on CAST(TRY_CAST(\"STT\" AS BIGINT) AS VARCHAR) = order_id filtering contract_date <= as_of): "
+                   "contract_date = MIN(TRY_CAST(\"Ngày\" AS DATE)), price = MAX(\"Giá\"), upfront = COALESCE(MAX(\"Trả trước\"), 0), periods = CAST(MAX(\"Số kỳ\") AS INT), monthly = MAX(\"Góp/tháng\"), due_day = CAST(MAX(\"Hạn góp (ngày)\") AS INT), "
+                   "and paid_to_date = COALESCE(SUM(\"Đã góp\") FILTER (WHERE TRY_CAST(COALESCE(\"Ngày góp\", \"Ngày\") AS DATE) <= as_of), 0) — NEVER write row-level SUM(\"Giá\" - \"Trả trước\" - \"Đã góp\") because \"Giá\" is NULL on continuation rows! "
+                   "Total remaining contract debt (including future not-yet-due periods, 'tính cả kỳ chưa tới hạn' / 'kể cả kỳ chưa tới hạn') = GREATEST((price - upfront) - paid_to_date, 0). "
+                   "For overdue schedules, generate period n in 1..periods (LATERAL generate_series(1, CAST(periods AS BIGINT))) with due_date = CAST(date_trunc('month', contract_date) + n * INTERVAL '1 month' + (due_day - 1) * INTERVAL '1 day' AS DATE): "
+                   "period n is unpaid if n * monthly > paid_to_date (remaining on period n = GREATEST(0, LEAST(monthly, n * monthly - paid_to_date))), and overdue as of as_of when due_date < as_of AND unpaid.")
     if meta and any(REPAIR_TEXT_COL.search(ckey(c[0])) for tab in meta.get("tables", []) for c in tab.get("columns", [])):
         if not ORDER_PAY.search(t) and re.search(r"(?:^|_)(?:bao_nhieu|may|so|ty_le|ti_le|doanh_thu|tong|xe|dong_xe|bien_so|ca|sua|thay|lam|va|dien|lap|hop_so|luot|lan|khach_quen|quay_lai|bao_hanh|nhieu_nhat|cao_nhat|it_nhat|top)(?:_|$)", t):
             out.append("FREE-TEXT / VEHICLE / WORK MATCHING: DuckDB strip_accents('đ') keeps 'đ', so always normalize text with replace(strip_accents(lower(col)), 'đ', 'd') before keyword matching "

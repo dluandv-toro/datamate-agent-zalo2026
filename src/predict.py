@@ -38,7 +38,7 @@ def parse_args(argv=None):
     p.add_argument(
         "--threshold",
         type=float,
-        default=0.55,
+        default=0.50,
         help="Minimum consensus threshold to answer (else abstain)",
     )
     p.add_argument(

@@ -154,3 +154,27 @@ def test_hints_debt_words_order_pay_due_date_and_repair_details():
     rep_hints = grain_hints("Có bao nhiêu chiếc xe khác nhau đến làm điện và vá xe?", meta_rep)
     assert any("biển số" in h or "regexp_extract" in h for h in rep_hints)
     assert any("Air Blade" in h and "SH Mode" in h for h in rep_hints)
+
+
+def test_hints_installment_and_khach_tra_warnings():
+    from src import hints
+
+    meta_inst = {
+        "readme": "Trả góp mỗi kỳ góp ghi một dòng con",
+        "tables": [{"name": "sono_tra_gop", "columns": [
+            {"name": "STT"}, {"name": "Giá"}, {"name": "Trả trước"}, {"name": "Đã góp"}, {"name": "Ngày góp"}, {"name": "Còn lại"},
+        ]}],
+    }
+    text_inst = "\n".join(hints.grain_hints(meta_inst))
+    assert 'GROUP BY "STT"' in text_inst
+    assert "Ngày góp" in text_inst
+
+    meta_pay = {
+        "readme": "Đơn bán hàng",
+        "tables": [{"name": "don_hang", "columns": [
+            {"name": "Mã đơn"}, {"name": "Tổng tiền"}, {"name": "Khách trả"}, {"name": "Thành tiền"},
+        ]}],
+    }
+    text_pay = "\n".join(hints.grain_hints(meta_pay))
+    assert "v_orders.revenue" in text_pay
+    assert "Khách trả" in text_pay

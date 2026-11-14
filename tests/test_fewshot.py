@@ -87,3 +87,29 @@ def test_feats_digit_masking():
     # digits should be replaced by '#'
     assert "#" in " ".join(f.keys())
     assert "500" not in " ".join(f.keys())
+
+
+def test_assets_fewshot_bank_canonical_and_shop_coverage():
+    import json
+    from pathlib import Path
+    from src import fewshot
+
+    bank_path = Path("/home/diluan/Zalo AIC/datamate-agent-zalo2026/assets/fewshot_bank.jsonl")
+    assert bank_path.exists()
+    rows = [json.loads(line) for line in bank_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    ids = [r["id"] for r in rows]
+    assert len(ids) == len(set(ids))
+    for r in rows:
+        assert len(r["sql"]) <= 900, f"{r['id']} exceeds 900 chars"
+        assert fewshot.tables_of(r["sql"]) <= fewshot.CANON, f"{r['id']} uses non-canonical table: {fewshot.tables_of(r['sql'])}"
+        if r["type"] != "unanswerable":
+            assert fewshot.tables_of(r["sql"]), f"{r['id']} answerable query touches no table"
+
+    bizzes = {r["business_id"] for r in rows}
+    for req in ("biz_101", "biz_106", "biz_108", "biz_110", "biz_111", "biz_117", "biz_121", "biz_126"):
+        assert req in bizzes, f"missing low-coverage shop {req}"
+
+    bank = fewshot.Bank(bank_path)
+    assert len(bank.rows) == len(rows)
+    hits = bank.retrieve("Top 3 khách hàng nợ nhiều nhất và số nợ", "public_test_shop", k=4, debt=True)
+    assert len(hits) == 4

@@ -61,6 +61,7 @@ class Pipeline:
         self.half = a.k // 2
         base_prompts = (SYSTEM, SYSTEM) if self.bank else (SYSTEM, SYSTEM_ALT)
         self.systems = [s + "\n\nRULEBOOK:\n" + self.rulebook for s in base_prompts]
+        self.alt_system = SYSTEM_ALT + "\n\nRULEBOOK:\n" + self.rulebook
         self.vfixed, self.dfixed = {}, {}
         self.vtexts, self.vchecked, self.dchecked = {}, {}, {}
         (a.output / "logs").mkdir(parents=True, exist_ok=True)
@@ -182,6 +183,7 @@ class Pipeline:
     def setup_shop(self, b, db, meta):
         a, vfixed, vtexts, vchecked = self.a, self.vfixed, self.vtexts, self.vchecked
         view, vinfo = "", {}
+        strict_sql, strict_fps = None, set()
         if a.output:
             (a.output / "logs").mkdir(parents=True, exist_ok=True)
         if b in vfixed:
@@ -190,9 +192,12 @@ class Pipeline:
             if sql:
                 views.build(db, sql)
         elif b in vtexts:
-            sql, nv = views.pick(db, vchecked[b])
+            strict_sql, strict_nv = views.pick(db, vchecked[b])
+            strict_fps = {fp for fp, _ in vchecked[b] if fp is not None}
+            sql, nv = strict_sql, strict_nv
             verr = [e for fp, e in vchecked[b] if fp is None]
-            if not sql or nv * 4 < a.k:
+            uncontested_strict = bool(strict_sql and len(strict_fps) == 1)
+            if not sql or (nv * 4 < a.k and not uncontested_strict):
                 soft, sn = views.pick_soft(db, vtexts[b])
                 if sn > nv:
                     sql, nv = soft, sn
@@ -213,7 +218,7 @@ class Pipeline:
                     print(f"[views] {b}: qty_by_price failed ({str(e)[:200]}); keeping original view", flush=True)
         if b in vtexts:
             nk = len(vtexts[b]) or (vfixed[b].get("k") if b in vfixed else 0) or a.k
-            if sql and nv * 4 >= a.k:
+            if sql and (nv * 4 >= a.k or (strict_sql and len(strict_fps) == 1)):
                 view = views.describe(db, sql, nv, nk)
                 meta["tables"] += [profile(db, v, "canonical view") for v in ("v_sales", "v_orders")]
             vinfo = {"agree": nv, "k": nk, "used": bool(view), "sql": sql, "errors": verr, "drafts": vtexts[b]}
@@ -249,7 +254,7 @@ class Pipeline:
             q["_hits"] = entity_hits(shop.db, shop.shown, q["question"])
             q["_periods"] = question_hints(q["question"], q["as_of_date"], shop.db, shop.shown)
             q["_oor"] = outside(q["_periods"], data_span(shop.meta))
-        return [[chat(s, shop.ctx, q, fewshot.block(bank.retrieve(q["question"], shop.name, a.fewshot_k, debt=bool(shop.debt))) if bank and shop.view and j == 1 else "")
+        return [[chat(s if (shop.view or j == 0) else self.alt_system, shop.ctx, q, fewshot.block(bank.retrieve(q["question"], shop.name, a.fewshot_k, debt=bool(shop.debt))) if bank and shop.view and j == 1 else "")
                  for j, s in enumerate(self.systems)] for q in todo]
 
     def _repair(self, shop, todo, chats, texts, preds, errs, pairs, prompt_of):
