@@ -6,7 +6,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from .ingest import load_business
+from .ingest import load_business, sandbox_db
 from .llm import Engine
 from .pipeline import Pipeline, load_questions, run_in_background
 from .submission import write_submission
@@ -166,8 +166,7 @@ def main(argv=None):
     # ThreadPoolExecutor is safe here because load_business is I/O-bound (file reads + DuckDB in-memory).
     def _load_one(b):
         db, meta = load_business(a.data, b, canon=a.canon_names)
-        db.execute("SET enable_external_access = false")
-        db.execute("SET memory_limit = '6GB'")
+        sandbox_db(db, b, meta=meta)
         return db, meta
 
     def load_all():

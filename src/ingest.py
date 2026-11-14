@@ -1,8 +1,11 @@
 """Load one business (CSV/XLSX/SQLite) into DuckDB with typed, named tables and schema profiling."""
+import atexit
 import csv
 import json
 import re
+import shutil
 import sqlite3
+import tempfile
 import unicodedata
 from collections import defaultdict
 from pathlib import Path
@@ -415,3 +418,27 @@ def entity_hits(db, meta, question, limit=12):
 def schema_text(meta):
     """Default schema text formatter (full fidelity up to 24,000 chars, adaptive compaction above)."""
     return compact_schema_text(meta, max_chars=24000, max_distinct=25)
+
+
+def sandbox_db(db, label="shop", meta=None, memory_limit="6GB"):
+    """Assign an isolated temp directory before locking down external access."""
+    tmp_dir = tempfile.mkdtemp(prefix=f"duckdb_{norm(label) or 'shop'}_")
+    atexit.register(shutil.rmtree, tmp_dir, ignore_errors=True)
+    esc = tmp_dir.replace("'", "''")
+    db.execute(f"SET temp_directory = '{esc}'")
+    db.execute(f"SET memory_limit = '{memory_limit}'")
+    db.execute("SET enable_external_access = false")
+    if meta is not None:
+        meta["_tmp_dir"] = tmp_dir
+    return tmp_dir
+
+
+def cleanup_db(db, meta=None):
+    """Close a DuckDB connection and remove its isolated temp directory."""
+    try:
+        if db is not None:
+            db.close()
+    finally:
+        tmp_dir = meta.pop("_tmp_dir", None) if isinstance(meta, dict) else None
+        if tmp_dir:
+            shutil.rmtree(tmp_dir, ignore_errors=True)

@@ -16,8 +16,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import debts, fewshot, views
-from .hints import DEBT_WORDS, data_span, outside, question_hints
-from .ingest import entity_hits, load_business, norm, profile, schema_text
+from .hints import DEBT_WORDS, INSTALLMENT_CUE, data_span, outside, question_hints
+from .ingest import cleanup_db, entity_hits, load_business, norm, profile, sandbox_db, schema_text
 from .prompts import NOTES, SYSTEM, SYSTEM_ALT, chat, repair_hint
 from .sqlexec import execute, parse
 from .submission import write_submission
@@ -68,12 +68,13 @@ class Pipeline:
     def load_shops(self, shops):
         loaded = {}
         for b in shops:
+            db, meta = None, None
             try:
                 db, meta = load_business(self.a.data, b, canon=self.a.canon_names)
-                db.execute("SET enable_external_access = false")
-                db.execute("SET memory_limit = '6GB'")
+                sandbox_db(db, b, meta=meta)
                 loaded[b] = db, meta
             except Exception as e:
+                cleanup_db(db, meta)
                 print(f"[load error] {b}: {e}", flush=True)
         return loaded
 
@@ -181,7 +182,8 @@ class Pipeline:
     def setup_shop(self, b, db, meta):
         a, vfixed, vtexts, vchecked = self.a, self.vfixed, self.vtexts, self.vchecked
         view, vinfo = "", {}
-        (a.output / "logs").mkdir(parents=True, exist_ok=True)
+        if a.output:
+            (a.output / "logs").mkdir(parents=True, exist_ok=True)
         if b in vfixed:
             sql, nv, verr = vfixed[b]["sql"], vfixed[b]["agree"], vfixed[b]["errors"]
             vtexts[b] = vfixed[b]["drafts"]
@@ -198,13 +200,17 @@ class Pipeline:
                     views.build(db, sql)
             if sql and len(bad := views.mixed_price_items(db, "v_sales")) >= 2:
                 fixed = views.qty_by_price(sql)
-                views.build(db, fixed)
-                left = views.mixed_price_items(db, "v_sales")
-                if len(left) < len(bad):
-                    sql = fixed
-                else:
+                try:
+                    views.build(db, fixed)
+                    left = views.mixed_price_items(db, "v_sales")
+                    if len(left) < len(bad):
+                        sql = fixed
+                    else:
+                        views.build(db, sql)
+                    print(f"[views] {b}: price per qty differs on {len(bad)} items -> fixed={sql == fixed}", flush=True)
+                except Exception as e:
                     views.build(db, sql)
-                print(f"[views] {b}: price per qty differs on {len(bad)} items -> fixed={sql == fixed}", flush=True)
+                    print(f"[views] {b}: qty_by_price failed ({str(e)[:200]}); keeping original view", flush=True)
         if b in vtexts:
             nk = len(vtexts[b]) or (vfixed[b].get("k") if b in vfixed else 0) or a.k
             if sql and nv * 4 >= a.k:
@@ -228,6 +234,8 @@ class Pipeline:
                 (a.output / "logs" / f"_debt_{b}.json").write_text(json.dumps({"agree": dn, "k": dk, "used": bool(debt), "sqls": sqls, "checked": dfps,
                                                                              "errors": [e for fp, e in dchecked.get(b, []) if fp is None]}, ensure_ascii=False, indent=1), encoding="utf-8")
             print(f"[debts] {b}: {dn}/{dk} agree, used={bool(debt)}", flush=True)
+        if a.output:
+            (a.output / "logs" / f"_views_{b}.json").write_text(json.dumps(vinfo, ensure_ascii=False, indent=1), encoding="utf-8")
         shown, raw_note = meta, ""
         if a.hide_raw and view:
             shown, raw_note = views.hide_raw(db, meta, sql)
@@ -307,7 +315,13 @@ class Pipeline:
         prompt_idx = lambda j: j // half if j < 2 * half else (0 if (j - 2 * half) < n0 else (1 if len(systems) >= 2 else 0))
         n_repair = self._repair(shop, todo, chats, texts, preds, errs, repair, lambda j: j // half)
         behind = is_behind()
-        debt_q = [bool(shop.debt) and a.debt_route and bool(DEBT_WORDS.search(norm(q["question"]))) for q in todo]
+        debt_q = [
+            bool(shop.debt)
+            and a.debt_route
+            and bool(DEBT_WORDS.search(q_norm))
+            and not INSTALLMENT_CUE.search(q_norm)
+            for q_norm in (norm(q["question"]) for q in todo)
+        ]
         if a.think_k and not behind:
             hard = [i for i, ps in enumerate(preds) if texts[i] and (debt_q[i] or vote(ps, len(ps), todo[i]["question"])[1] < a.think_below)]
             if hard:
@@ -402,9 +416,8 @@ class Pipeline:
                 tr.write(json.dumps(rec, ensure_ascii=False, default=str) + "\n")
                 (a.output / "logs" / f"{q['id']}.json").write_text(json.dumps(rec, ensure_ascii=False, default=str, indent=1), encoding="utf-8")
             tr.flush()
-            (a.output / "logs" / f"_views_{b}.json").write_text(json.dumps(shop.vinfo, ensure_ascii=False, indent=1), encoding="utf-8")
             write_submission(a.output / "submission.jsonl", qs, results)
-            db.close()
+            cleanup_db(db, meta)
             print(f"[{b}] {len(todo)} q, {sum(r['type'] != 'abstain' for r in (results[q['id']] for q in todo))} answered, "
                   f"{n_first} repairs, gen {time.time() - tg:.0f}s, total {time.time() - tb:.0f}s{', behind pace' if behind else ''}", flush=True)
         tr.close()

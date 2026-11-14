@@ -196,5 +196,74 @@ def test_debts_pick_clusters_outcome_and_accept_ignores_stray_none():
     assert debts.accept([fp for fp, _ in mostly_none], dn2, 16) is False
 
 
+def test_repair_hint_covers_canonical_views_and_null_exclusions():
+    from src.prompts import repair_hint
+
+    h_binder = repair_hint('Binder Error: Referenced column "Giá vốn lúc bán" not found in FROM clause!')
+    assert "v_sales/v_orders ONLY" in h_binder
+    assert "raw table" in h_binder
+
+    h_zero = repair_hint("expected one cell, got 0 rows")
+    assert "COALESCE" in h_zero
+    assert "abbreviation" in h_zero
+
+
+def test_debts_build_canonicalizes_customer_name_and_repair_disallows_none():
+    import duckdb
+    from types import SimpleNamespace
+    from src import debts
+
+    db = duckdb.connect()
+    db.execute(
+        "CREATE TABLE raw_o AS SELECT * FROM (VALUES "
+        "('O1', DATE '2026-01-01', 'KH0012', 'Từ Giang Khoa 0904364605', 100000.0, false, false, true), "
+        "('O2', DATE '2026-01-02', 'KH0012', 'Từ Giang Khoa', 90000.0, false, false, true), "
+        "('O3', DATE '2026-01-03', 'KH0012', 'Từ Giang Khoa', 57500.0, false, false, true), "
+        "('O4', DATE '2026-01-04', 'Khách lẻ', 'kl', 10000.0, false, true, false)"
+        ") AS t(order_id, order_date, customer_id, customer_name, total_due, is_cancelled, no_debt, is_credit)"
+    )
+    db.execute("CREATE TABLE raw_p AS SELECT 'O1' AS order_id, DATE '2026-01-05' AS pay_date, 50000.0 AS amount")
+    # Include CTE named `src` inside both queries to confirm no CTE collision in debts.build
+    o_sql = "WITH src AS (SELECT * FROM raw_o) SELECT * FROM src"
+    p_sql = "WITH src AS (SELECT * FROM raw_p) SELECT * FROM src"
+    debts.build(db, (o_sql, p_sql))
+
+    rows = db.execute(
+        "SELECT ANY_VALUE(customer_name), ROUND(SUM(debt)) FROM debt_at(DATE '2026-01-05') "
+        "WHERE customer_key IS NOT NULL GROUP BY customer_key"
+    ).fetchall()
+    assert rows == [("Từ Giang Khoa", 197500.0)]
+    names = db.execute("SELECT DISTINCT customer_name FROM v_debt_orders WHERE customer_key = 'KH0012'").fetchall()
+    assert len(names) == 1
+    assert db.execute("SELECT customer_key, customer_name FROM v_debt_orders WHERE order_id = 'O4'").fetchone() == (None, None)
+
+    assert debts.check(db, ["NONE"], allow_none=True)[0] == ("none", None)
+    fp_no, err_no = debts.check(db, ["NONE"], allow_none=False)[0]
+    assert fp_no is None and "not allowed" in err_no
+
+    prompts_seen = []
+
+    def fake_chat(chats, sp, thinking=True):
+        prompts_seen.append(chats[0][-1]["content"])
+        if len(prompts_seen) == 1:
+            return [SimpleNamespace(outputs=[SimpleNamespace(text="bad output")])]
+        return [SimpleNamespace(outputs=[SimpleNamespace(text="NONE")])]
+
+    _, res_checked = debts.draft(
+        fake_chat,
+        lambda **kw: kw,
+        {"shop_b": (db, {"readme": "r"})},
+        "rule",
+        lambda m: "schema",
+        k=1,
+        think=0,
+        repairs=1,
+    )["shop_b"]
+    assert "or NONE" not in prompts_seen[-1]
+    assert res_checked[0][0] is None and "not allowed" in res_checked[0][1]
+    assert "ANY_VALUE(customer_name)" in debts.describe(1, 1)
+    assert "ILIKE" in debts.describe(1, 1)
+
+
 
 

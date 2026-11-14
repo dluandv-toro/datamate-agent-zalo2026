@@ -11,24 +11,24 @@ import threading
 
 DEBT_SYSTEM = """You map ONE shop's raw tables (DuckDB) to two canonical debt tables. Read README, SCHEMA and the RULEBOOK section on debts: they say which table holds the orders, what a customer owes on an order, and where payments are recorded.
 If the shop records no customer debts and no payments at all, answer with the single word NONE.
-Otherwise write two read-only DuckDB SELECTs (WITH allowed), each in its own ```sql``` block, orders first.
+Otherwise write two read-only DuckDB SELECTs (WITH allowed), each in its own ```sql``` block, orders first. The two ```sql``` blocks execute as SEPARATE standalone queries: Block 2 CANNOT reference any CTE defined only in Block 1 (repeat any needed CTE in Block 2).
 
 First SELECT, one row per order, with exactly these columns:
-  order_id      the order / invoice id (one id = one order in the whole data)
+  order_id      the order / invoice id (one id = one order in the whole data: when the id/STT already uniquely identifies each order across the workbook because each order spans multiple item lines, keep CAST(TRY_CAST(id AS BIGINT) AS VARCHAR) and GROUP BY order_id; only combine with the period/date, e.g. strftime(date, '%Y%m') || '-' || id, when the running id / STT actually restarts per month, day or sheet)
   order_date    DATE the order was placed
   customer_id   customer code when the shop records one, NULL otherwise and for walk-ins
-  customer_name customer name; NULL for walk-in customers (khách lẻ, kl, lẻ, vãng lai, blank), matched in any case/spacing
+  customer_name customer name (when a customer master table such as danh_sach_khach_hang exists, LEFT JOIN it on customer_id and COALESCE its canonical name with the order column); NULL for walk-in customers (khách lẻ, kl, lẻ, vãng lai, blank) — set BOTH customer_id AND customer_name to NULL for walk-ins, comparing lower(trim(x))
   total_due     what the customer must pay for the whole order, as the RULEBOOK defines the debt of an order. If the book only lists orders still owing after the purchase, this is the amount owing right after the purchase
   is_cancelled  BOOLEAN, the order is cancelled per the rulebook
   no_debt       BOOLEAN, the rulebook keeps this order out of debts whatever is unpaid: COD orders and orders sold on an e-commerce marketplace (sàn TMĐT: Shopee, Lazada, Tiki, TikTok Shop...). Zalo, phone, Facebook, website and the store are no marketplace; returned orders still owe (not no_debt), cancelled ones only get is_cancelled
   is_credit     BOOLEAN, the order is recorded as sold on credit (the payment method the rulebook means by ghi nợ)
 
 Second SELECT, one row per payment a customer made for one order, with exactly these columns:
-  order_id      the order the payment is for, same id as the first SELECT
+  order_id      the order the payment is for, exact same id as the first SELECT (with the same period/date prefix if combined)
   pay_date      DATE of the payment; NULL only if the shop keeps a paid amount without any date
   amount        the money paid in that payment, positive
 
-Rules: use only tables/columns listed in SCHEMA, always double-quoted. Keep cancelled and excluded orders: flag them, do not filter them out. Line tables must be reduced to one row per order. Do not take a stored "still owing" column as total_due when payments are recorded: debts at earlier days are computed from the payments.
+Rules: use only tables/columns listed in SCHEMA, always double-quoted. Keep cancelled and excluded orders: flag them, do not filter them out. Reduce line tables and installment/payment logs (which often repeat contract header fields across payment rows) to ONE unique row per order/contract in the first SELECT (e.g. GROUP BY order_id). In a single-sheet debt or installment ledger that mixes initial contract/debt rows (where Giá or Nợ IS NOT NULL) and subsequent payment rows (where Đã góp or Đã trả IS NOT NULL), select the contract/debt rows in Block 1 and the payment rows (plus any upfront Trả trước on the order date if paid toward total_due) in Block 2. Do not take a stored "still owing" column as total_due when payments are recorded: debts at earlier days are computed from the payments.
 Think briefly, then answer with the two ```sql``` blocks."""
 
 CUSTOMER = (
@@ -36,6 +36,11 @@ CUSTOMER = (
     "nullif(regexp_replace(replace(strip_accents(lower(regexp_replace(customer_name, '[+]?[0-9][0-9[:space:].()-]{7,}[0-9]', '', 'g'))), 'đ', 'd'), '[^a-z0-9]', '', 'g'), ''), "
     "nullif(regexp_replace(replace(strip_accents(lower(customer_name)), 'đ', 'd'), '[^a-z0-9]', '', 'g'), ''))"
 )
+_WALKIN_EXACT = (
+    "khách lẻ", "khach le", "khách vãng lai", "khach vang lai",
+    "vãng lai", "vang lai", "walk-in", "walk in", "kl", "lẻ",
+)
+_WALKIN_KEYS = ("khachle", "khachvanglai", "vanglai", "walkin", "kl")
 
 
 def parse(text):
@@ -64,11 +69,13 @@ def parse(text):
 
 def build(db, sqls, prefix="v_debt_"):
     o, p = sqls
-    db.execute(f"""CREATE OR REPLACE TABLE {prefix}orders_raw AS WITH src AS ({o}) SELECT CAST(order_id AS VARCHAR) AS order_id, CAST(order_date AS DATE) AS order_date,
+    walkin_sql = ", ".join(f"'{w}'" for w in _WALKIN_EXACT)
+    key_sql = ", ".join(f"'{k}'" for k in _WALKIN_KEYS)
+    db.execute(f"""CREATE OR REPLACE TABLE {prefix}orders_raw AS SELECT CAST(order_id AS VARCHAR) AS order_id, CAST(order_date AS DATE) AS order_date,
         nullif(trim(CAST(customer_id AS VARCHAR)), '') AS customer_id, nullif(trim(CAST(customer_name AS VARCHAR)), '') AS customer_name, CAST(total_due AS DOUBLE) AS total_due,
-        coalesce(CAST(is_cancelled AS BOOLEAN), false) AS is_cancelled, coalesce(CAST(no_debt AS BOOLEAN), false) AS no_debt, coalesce(CAST(is_credit AS BOOLEAN), false) AS is_credit FROM src""")
-    db.execute(f"""CREATE OR REPLACE TABLE {prefix}pay_raw AS WITH src AS ({p}) SELECT CAST(order_id AS VARCHAR) AS order_id, CAST(pay_date AS DATE) AS pay_date, CAST(amount AS DOUBLE) AS amount
-        FROM src WHERE amount IS NOT NULL AND amount <> 0""")
+        coalesce(CAST(is_cancelled AS BOOLEAN), false) AS is_cancelled, coalesce(CAST(no_debt AS BOOLEAN), false) AS no_debt, coalesce(CAST(is_credit AS BOOLEAN), false) AS is_credit FROM ({o}) AS src""")
+    db.execute(f"""CREATE OR REPLACE TABLE {prefix}pay_raw AS SELECT CAST(order_id AS VARCHAR) AS order_id, CAST(pay_date AS DATE) AS pay_date, CAST(amount AS DOUBLE) AS amount
+        FROM ({p}) AS src WHERE amount IS NOT NULL AND amount <> 0""")
     n, ids, dated, bad_total = db.execute(
         f"SELECT count(*), count(DISTINCT order_id), avg(CAST(order_date IS NOT NULL AS INT)), count(*) FILTER (WHERE total_due IS NULL OR total_due < 0) FROM {prefix}orders_raw"
     ).fetchone()
@@ -78,7 +85,8 @@ def build(db, sqls, prefix="v_debt_"):
         )
     if n - ids > 0.01 * n:
         raise ValueError(
-            f"order_id is not unique: {n} rows for {ids} ids; the first SELECT needs one row per order"
+            f"order_id is not unique: {n} rows for {ids} ids; the first SELECT needs one row per order "
+            "(if id/STT restarts per month/day/sheet, combine with date like strftime(date, '%Y%m') || '-' || id, and GROUP BY order_id over line/installment rows)"
         )
     if bad_total > 0.01 * n:
         raise ValueError(f"total_due is NULL or negative on {bad_total} of {n} orders")
@@ -99,10 +107,34 @@ def build(db, sqls, prefix="v_debt_"):
         )
     db.execute(f"""CREATE OR REPLACE TABLE {prefix}orders AS
         WITH paid AS (SELECT p.order_id, sum(amount) AS paid_total, coalesce(sum(amount) FILTER (WHERE p.pay_date IS NULL OR p.pay_date <= o.order_date), 0) AS paid_at_purchase
-                      FROM {prefix}pay_raw p JOIN {prefix}orders_raw o USING (order_id) GROUP BY 1)
-        SELECT o.order_id, o.order_date, {CUSTOMER} AS customer_key, o.customer_name, o.total_due AS order_total, o.is_cancelled, o.no_debt, o.is_credit,
-               coalesce(paid.paid_at_purchase, 0) AS paid_at_purchase, o.total_due - coalesce(paid.paid_at_purchase, 0) AS new_debt
-        FROM {prefix}orders_raw o LEFT JOIN paid USING (order_id)""")
+                      FROM {prefix}pay_raw p JOIN {prefix}orders_raw o USING (order_id) GROUP BY 1),
+        cleaned AS (
+            SELECT o.* REPLACE (
+                CASE
+                    WHEN lower(trim(o.customer_name)) IN ({walkin_sql})
+                         OR regexp_replace(replace(strip_accents(lower(o.customer_name)), 'đ', 'd'), '[^a-z0-9]', '', 'g') IN ({key_sql})
+                    THEN NULL
+                    ELSE o.customer_name
+                END AS customer_name,
+                CASE
+                    WHEN lower(trim(o.customer_id)) = lower(trim(o.customer_name))
+                         OR lower(trim(o.customer_id)) IN ({walkin_sql})
+                         OR regexp_replace(replace(strip_accents(lower(o.customer_id)), 'đ', 'd'), '[^a-z0-9]', '', 'g') IN ({key_sql})
+                    THEN NULL
+                    ELSE o.customer_id
+                END AS customer_id
+            )
+            FROM {prefix}orders_raw o
+        ),
+        t1 AS (
+            SELECT o.order_id, o.order_date, {CUSTOMER} AS customer_key, o.customer_name, o.total_due AS order_total, o.is_cancelled, o.no_debt, o.is_credit,
+                   coalesce(paid.paid_at_purchase, 0) AS paid_at_purchase, o.total_due - coalesce(paid.paid_at_purchase, 0) AS new_debt
+            FROM cleaned o LEFT JOIN paid USING (order_id)
+        )
+        SELECT order_id, order_date, customer_key,
+               CASE WHEN customer_key IS NOT NULL THEN mode(customer_name) OVER (PARTITION BY customer_key) END AS customer_name,
+               order_total, is_cancelled, no_debt, is_credit, paid_at_purchase, new_debt
+        FROM t1""")
     db.execute(f"""CREATE OR REPLACE TABLE {prefix}payments AS SELECT p.order_id, p.pay_date, p.amount, o.customer_key, o.customer_name, o.order_date,
         p.pay_date > o.order_date AS after_purchase, o.is_credit AND NOT o.is_cancelled AS is_credit
         FROM {prefix}pay_raw p JOIN {prefix}orders o USING (order_id)""")
@@ -152,18 +184,21 @@ def build(db, sqls, prefix="v_debt_"):
     )
 
 
-def check(db, texts):
+def check(db, texts, allow_none=True):
     out = []
     for t in texts:
         timer = threading.Timer(60, db.interrupt)
         timer.start()
         try:
             sqls = parse(t)
-            out.append(
-                ("none", None)
-                if sqls is None
-                else (build(db, sqls, "_cand_debt_"), sqls)
-            )
+            if sqls is None and not allow_none:
+                out.append((None, "NONE is not allowed when repairing a failed SQL draft; fix and output two ```sql``` blocks."))
+            else:
+                out.append(
+                    ("none", None)
+                    if sqls is None
+                    else (build(db, sqls, "_cand_debt_"), sqls)
+                )
         except Exception as e:
             out.append((None, str(e)[:300]))
         finally:
@@ -272,7 +307,7 @@ def draft(
             conv[b, j].append(
                 {
                     "role": "user",
-                    "content": f"ERROR: {checked[b][j][1]}\nFix it, using only tables and columns listed in SCHEMA. Answer with two ```sql``` blocks only, or NONE.",
+                    "content": f"ERROR: {checked[b][j][1]}\nFix it, using only tables and columns listed in SCHEMA. Answer with two ```sql``` blocks only.",
                 }
             )
         for (b, j), o in zip(
@@ -286,7 +321,7 @@ def draft(
             reply = o.outputs[0].text
             conv[b, j].append({"role": "assistant", "content": reply})
             texts[b][j] += "\n#REPAIR\n" + reply
-            checked[b][j] = check(shops[b][0], [reply])[0]
+            checked[b][j] = check(shops[b][0], [reply], allow_none=False)[0]
     return {b: (texts[b], checked[b]) for b in chats}
 
 
@@ -333,11 +368,11 @@ def describe(n, k):
 debt_at(DATE 'X') = one row per order still owing at the end of day X: order_id, order_date, customer_key, customer_name, debt, age_days (days since the order date).
 - total owed, TYPE number: SELECT ROUND(SUM(debt)) FROM debt_at(DATE 'X')
 - customers owing, TYPE number: SELECT COUNT(DISTINCT customer_key) FROM debt_at(DATE 'X')
-- top N customers and what each owes, TYPE table: SELECT customer_name, ROUND(SUM(debt)) AS so_tien_no FROM debt_at(DATE 'X') WHERE customer_key IS NOT NULL GROUP BY customer_key, customer_name ORDER BY 2 DESC, customer_key LIMIT N
-- what one customer owes, TYPE number: SELECT ROUND(SUM(debt)) FROM debt_at(DATE 'X') WHERE customer_name = 'the name in SCHEMA spelling'
+- top N customers and what each owes, TYPE table: SELECT ANY_VALUE(customer_name) AS khach_hang, ROUND(SUM(debt)) AS so_tien_no FROM debt_at(DATE 'X') WHERE customer_key IS NOT NULL GROUP BY customer_key ORDER BY 2 DESC, customer_key LIMIT N
+- what one customer owes, TYPE number: SELECT ROUND(SUM(debt)) FROM debt_at(DATE 'X') WHERE customer_name ILIKE 'the name%'
 - debt older than D days, TYPE number: SELECT ROUND(SUM(debt)) FROM debt_at(DATE 'X') WHERE age_days > D
 - debt split into age bands, TYPE list, one row in the order asked: SELECT ROUND(SUM(debt) FILTER (WHERE age_days BETWEEN 0 AND 7)), ROUND(SUM(debt) FILTER (WHERE age_days BETWEEN 8 AND 15)), ROUND(SUM(debt) FILTER (WHERE age_days > 15)) FROM debt_at(DATE 'X')
 debt_new(DATE 'A', DATE 'B') = credit orders placed in the period with what stayed unpaid on the purchase day: order_id, order_date, customer_key, customer_name, new_debt. debt_repaid(DATE 'A', DATE 'B') = payments made in the period, after the purchase day, for credit orders: order_id, pay_date, customer_key, customer_name, amount.
 - new debt, TYPE number: SELECT ROUND(SUM(new_debt)) FROM debt_new(DATE 'A', DATE 'B')
 - repaid, TYPE number: SELECT ROUND(SUM(amount)) FROM debt_repaid(DATE 'A', DATE 'B')
-- both for one customer, TYPE list in the order asked: SELECT (SELECT ROUND(SUM(new_debt)) FROM debt_new(DATE 'A', DATE 'B') WHERE customer_name = '...'), (SELECT ROUND(SUM(amount)) FROM debt_repaid(DATE 'A', DATE 'B') WHERE customer_name = '...')"""
+- both for one customer, TYPE list in the order asked: SELECT (SELECT ROUND(SUM(new_debt)) FROM debt_new(DATE 'A', DATE 'B') WHERE customer_name ILIKE 'the name%'), (SELECT ROUND(SUM(amount)) FROM debt_repaid(DATE 'A', DATE 'B') WHERE customer_name ILIKE 'the name%')"""

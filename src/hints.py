@@ -142,9 +142,13 @@ NET_PROFIT = re.compile(r"(?:^|_)(?:lai_rong|loi_rong|loi_that|lai_that|tru_chi_
 PERCENT_CUE = re.compile(r"%|(?:^|_)(?:phan_tr\w*|ti_le|ty_le|ti_trong|ty_trong|ty_suat|ti_suat|chiem|bien_loi|chiet_khau|lai_suat|giam_gia|tang_truong)(?:_|$)")
 TRIPS = re.compile(r"(?:^|_)(?:dot|luot|chuyen)_(?:\w+_)?(?:giao|hang)(?:_|$)|giao_(?:\w+_){0,3}(?:may|bao_nhieu|bn|bnhiu|bao_nhiu)_(?:dot|luot|chuyen)(?:_|$)")
 LOT = re.compile(r"het_han(?:_|$)|han_dung(?!_(?:hom|bua|ngay|ky))|han_su_dung|(?:^|_)hsd(?:_|$)|(?:^|_)lo_(?:hang|ton|thuoc|gan|sap|con|nao|co)(?:_|$)")
-ORDER_PAY = re.compile(r"(?:^|_)(?:khach_phai_tra|khach_tra(?!_(?:hang|lai|ve|sp|do|thuoc))|tien_bot|duoc_bot|thu_may_cu|tro_gia)(?:_|$)")
+ORDER_PAY = re.compile(r"(?:^|_)(?:khach_phai_tra|khach_tra(?!_(?:hang|lai|ve|sp|do|thuoc))|tien_bot|duoc_bot|thu_(?:mua_|lai_)?may_cu|tro_gia)(?:_|$)")
 PHONE_LINE = re.compile(r"(?:^|_)dong_(?:may|dien_thoai|dt)(?:_|$)")
-WORKER_JOIN = re.compile(r"(?:^|_)(?:hoa_hong|tho)(?:_|$)")
+WORKER_JOIN = re.compile(r"(?:^|_)(?:hoa_hong|hue_hong|tho)(?:_|$)")
+DUE_DATE_LOG = re.compile(r"(?:^|_)(?:ngay_phai_tra|han_no|han_tra|ban_chiu|qua_han_tra)(?:_|$)")
+EXCLUSION_CUE = re.compile(r"(?:^|_)(?:khong_tinh|ngoai_tru|loai_tru|khong_bao_gom|tru_cac|tru_nhung)(?:_|$)|(?:^|_)tru_.*_(?:ra|nhe)(?:_|$)")
+INSTALLMENT_CUE = re.compile(r"(?:^|_)(?:tra_gop|ky_gop|han_gop|qua_han_gop|so_ky|gop_thang|gop_moi_thang|lich_gop|tra_truoc|khach_gop|no_gop)(?:_|$)")
+REPAIR_TEXT_COL = re.compile(r"(?:^|_)(?:lam_gi|cong_viec|xe|dich_vu|hang_muc|mo_ta)(?:_|$)")
 
 
 def lot_hint(question, meta):
@@ -176,20 +180,43 @@ def grain_hints(question, meta=None):
     if TRIPS.search(t):
         out.append("DELIVERY TRIPS (rulebook): each trip (đợt, 'Lượt giao') of each order counts once: COUNT(DISTINCT (order id, trip number)) over the delivery log rows dated in the period.")
     if ORDER_PAY.search(t):
-        out.append("ORDER PAYABLE GRAIN (rulebook): columns/tables like 'Khách trả' / 'Khách phải trả' / 'Bớt' / 'Thu máy cũ' are order-level amounts on valid sales orders (not debt tables). "
-                   "Always filter via JOIN v_orders USING (order_id) (or order_date <= today and valid status), and deduplicate per order before summing — never join an order-level table directly to multi-line sales rows without GROUP BY order_id.")
+        out.append("ORDER PAYABLE GRAIN (rulebook): order-level payment/discount/trade-in columns (Khách trả, Bớt, Chiết khấu, Thu máy cũ) repeat on every item line of a multi-line order (same Mã đơn / STT): "
+                   "ALWAYS deduplicate the sales table to 1 row per order (GROUP BY order_id / STT using MAX(col), or query v_orders) BEFORE summing or joining companion tables like thumaycu! "
+                   "When querying a trade-in table (thumaycu), join valid non-cancelled orders (v_orders ON CAST(TRY_CAST(\"Trừ vào (STT sổ bán)\" AS BIGINT) AS VARCHAR) = order_id WHERE NOT is_cancelled AND NOT is_returned) when the question asks about valid orders or customer spend.")
+    if DUE_DATE_LOG.search(t):
+        out.append("GRAIN: Credit due-date / companion log (Sổ hạn nợ / sohanno): companion tables that only store (Mã đơn hàng, Ngày phải trả) do NOT have order_date or cancelled status and contain future orders beyond today! "
+                   "You MUST JOIN v_orders (or the sales table) ON Mã đơn hàng = order_id and filter order_date <= today AND NOT is_cancelled (and NOT is_returned). "
+                   "Never filter Ngày phải trả <= today unless asked if the due date itself has passed; 'Tới hôm nay ... có mấy đơn ghi ngày phải trả...' filters order_date <= today!")
     if PHONE_LINE.search(t):
         out.append("PRODUCT LINE ('dòng máy', rulebook): 'dòng máy' means the phone model line before storage capacity (e.g. REGEXP_REPLACE(product_name, '\\s+\\d+\\s*(?:GB|TB).*$', '', 'i')), excluding accessories ('phụ kiện').")
-    elif meta and re.search(r"(?:^|_)(?:may|dien_thoai|thiet_bi|model|dong)(?:_|$)", t):
+    elif meta and (re.search(r"(?:^|_)(?:may|dien_thoai|thiet_bi|model|dong)(?:_|$)", t) or re.search(r"\b[A-Za-z]+\s+\d{1,3}\b", question)):
         has_dev_acc = any(
             any("phu_kien" in ckey(str(v)) for v in (c[3] if isinstance(c[3], list) else []))
             for tab in meta.get("tables", []) for c in tab.get("columns", [])
         )
         if has_dev_acc:
-            out.append("DEVICE vs ACCESSORY FILTER: this shop separates main devices from accessories ('Phụ kiện'); when matching a model family, also check product group/category or exclude accessory rows so accessories named after that model are not mixed in.")
-    if WORKER_JOIN.search(t):
-        out.append("WORKER NAME JOIN (rulebook): repair logs may store short/given worker names ('An', 'a An', 'A.An') while the staff list stores full names ('Đàm Lan An'). "
-                   "Match on the last word of both names (lower(regexp_extract(staff_col, '[^.\\s]+$')) = lower(regexp_extract(full_name_col, '\\S+$'))).")
+            out.append("DEVICE vs ACCESSORY & EXACT MODEL FILTER: this shop separates main devices from accessories ('Phụ kiện'); when counting/ranking a model family (e.g. 'iPhone 13'), exclude accessory rows and do not mix sibling tiers (Pro, Max, Plus, Mini, Ultra) when a base model is asked.")
+    has_tho_table = bool(meta and any("tho" in ckey(tab.get("name", "")) for tab in meta.get("tables", [])))
+    if WORKER_JOIN.search(t) or (has_tho_table and re.search(r"(?:^|_)(?:ten|nguoi|ai|doanh_thu_theo|hoa_hong|hue_hong|sua|lam)(?:_|$)", t)):
+        out.append("WORKER NAME JOIN & COMMISSION (rulebook): when the repair/transaction log stores short nicknames ('Đạt', 'A.Đạt', 'a Phúc') alongside a staff lookup table (DanhSachTho), "
+                   "join the lookup table matching regexp_replace(lower(trim(log_col)), '^(a\\.?\\s*|anh\\s+|chi\\s+|c\\.?\\s*)', '') = lower(regexp_extract(full_name, '[^\\s]+$')) and always output the full name from the lookup table. "
+                   "For 'Bảng hoa hồng thợ' or commission ranking (TYPE: table), return EXACTLY 2 columns: (full_name, ROUND(SUM(amount * rate))) ordered by commission DESC — do NOT include total revenue as a 3rd column unless explicitly requested.")
+    if EXCLUSION_CUE.search(t):
+        out.append("NULL-SAFE EXCLUSION: in SQL, NULL != 'x' and NULL NOT LIKE '%x%' drop rows whose column is NULL. Wrap nullable tag/note columns with COALESCE(col, '') (e.g. replace(strip_accents(lower(COALESCE(col, ''))), 'đ', 'd') NOT LIKE '%...%').")
+    if INSTALLMENT_CUE.search(t) or (meta and "qua_han" in t and any(re.search(r"(?:^|_)(?:so_ky|han_gop|tra_gop|gop_thang)(?:_|$)", ckey(c[0])) for tab in meta.get("tables", []) for c in tab.get("columns", []))):
+        out.append("GRAIN: INSTALLMENT CONTRACTS & SCHEDULES (e.g. sono_tra_gop): in single-sheet installment ledgers mixing contracts and payments, contract header rows have \"Giá\" IS NOT NULL "
+                   "(order_id = CAST(TRY_CAST(\"STT\" AS BIGINT) AS VARCHAR), contract_date = TRY_CAST(\"Ngày\" AS DATE), price = \"Giá\", upfront = COALESCE(\"Trả trước\", 0), periods = CAST(\"Số kỳ\" AS INT), monthly = \"Góp/tháng\", due_day = CAST(\"Hạn góp (ngày)\" AS INT)); "
+                   "join v_orders on order_id (WHERE NOT is_cancelled AND NOT is_returned AND order_date <= as_of). Payment rows have \"Đã góp\" IS NOT NULL (pay_date = TRY_CAST(\"Ngày\" AS DATE), paid = \"Đã góp\"). "
+                   "Generate period n in 1..periods (LATERAL generate_series(1, periods)) with due_date = CAST(date_trunc('month', contract_date) + n * INTERVAL '1 month' + (due_day - 1) * INTERVAL '1 day' AS DATE). "
+                   "With paid_to_date = COALESCE(SUM(paid) FILTER (WHERE pay_date <= as_of), 0) per contract (STT), period n is unpaid if n * monthly > paid_to_date (remaining on period n = GREATEST(0, LEAST(monthly, n * monthly - paid_to_date))), "
+                   "overdue (quá hạn) as of as_of when due_date < as_of AND unpaid, and total remaining contract debt = GREATEST((price - upfront) - paid_to_date, 0).")
+    if meta and any(REPAIR_TEXT_COL.search(ckey(c[0])) for tab in meta.get("tables", []) for c in tab.get("columns", [])):
+        if not ORDER_PAY.search(t) and re.search(r"(?:^|_)(?:bao_nhieu|may|so|ty_le|ti_le|doanh_thu|tong|xe|dong_xe|bien_so|ca|sua|thay|lam|va|dien|lap|hop_so|luot|lan|khach_quen|quay_lai|bao_hanh|nhieu_nhat|cao_nhat|it_nhat|top)(?:_|$)", t):
+            out.append("FREE-TEXT / VEHICLE / WORK MATCHING: DuckDB strip_accents('đ') keeps 'đ', so always normalize text with replace(strip_accents(lower(col)), 'đ', 'd') before keyword matching "
+                       "(e.g. 'làm điện'/'sửa điện' -> LIKE '%dien%', 'thay dầu láp'/'nhớt hộp số' -> LIKE '%lap%' OR LIKE '%hop so%', 'vá xe' -> word-bounded regexp_matches(norm_work, '(^|[^a-z])va([^a-z]|$)')). "
+                       "When counting service jobs or paid visits, exclude free warranty visits (Tiền = 0 where Ghi chú matches '%bảo hành%', i.e. require Tiền > 0 or COALESCE(Ghi chú, '') NOT ILIKE '%bảo hành%'). "
+                       "For distinct vehicles (chiếc xe, xe khác nhau) or repeat visits (khách quen, quay lại >= N lần), extract and normalize license plates via NULLIF(upper(regexp_replace(regexp_extract(\"Xe\", '[0-9]{2}\\s*[A-Za-z][0-9]?\\s*[-.]?\\s*[0-9]{3}[.]?[0-9]{2}', 0), '[^A-Za-z0-9]', '', 'g')), '') and filter plate IS NOT NULL. "
+                       "For vehicle model grouping (dòng xe), strip the plate (trim(regexp_replace(\"Xe\", '[0-9]{2}\\s*[A-Za-z].*$', ''))) and map shorthands before GROUP BY: 'ab'/'airblade'/'air blade'->'Air Blade', 'alpha'/'wave'/'wave alpha'/'wave α'->'Wave Alpha', 'rsx'/'wave rsx'->'Wave RSX', 'sh mode'/'shmode'->'SH Mode', 'ex'/'exciter'->'Exciter', 'sirius'/'sirius fi'->'Sirius', 'winner'/'winner x'->'Winner X', 'vision'->'Vision', 'lead'->'Lead', 'sh'->'SH', 'vario'->'Vario', 'future'->'Future', 'grande'->'Grande', 'janus'->'Janus'.")
     return out
 
 
@@ -209,7 +236,7 @@ def outside(periods, span):
     return bool(w and lo) and all(e <= lo or s > hi for s, e in w)
 
 
-DEBT_WORDS = re.compile(r"(?:^|_)(?:no|nowj|cong_no|mua_chiu|ghi_no)(?:_|$)")
+DEBT_WORDS = re.compile(r"(?:^|_)(?:no|nowj|cong_no|mua_chiu|ghi_no|thieu_tien|con_thieu|chua_tra_het)(?:_|$)")
 
 
 def question_hints(question, as_of, db, meta):

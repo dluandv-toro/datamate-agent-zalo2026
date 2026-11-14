@@ -4,7 +4,7 @@ import duckdb
 import pandas as pd
 import pytest
 
-from src.ingest import CANCELLED, RETURNED, STATUS_COL, canon_spellings, ckey, norm, prepare
+from src.ingest import CANCELLED, RETURNED, STATUS_COL, canon_spellings, ckey, cleanup_db, norm, prepare, sandbox_db
 from src import views
 
 
@@ -138,3 +138,134 @@ def test_canon_spellings_rowid_column_and_interrupted_scan():
         timer.cancel()
     assert db.execute("SELECT count(*) FROM big").fetchone()[0] == 60000
     db.close()
+
+
+def test_sandbox_db_isolates_temp_directory_and_cleans_up():
+    from pathlib import Path
+
+    db1, m1 = duckdb.connect(":memory:"), {}
+    db2, m2 = duckdb.connect(":memory:"), {}
+    t1 = Path(sandbox_db(db1, "dev_001", meta=m1))
+    t2 = Path(sandbox_db(db2, "dev_002", meta=m2))
+    assert t1 != t2 and t1.is_dir() and t2.is_dir()
+    assert db1.execute("SELECT current_setting('temp_directory')").fetchone()[0] == str(t1)
+    assert db1.execute("SELECT current_setting('enable_external_access')").fetchone()[0] is False
+    cleanup_db(db1, m1)
+    cleanup_db(db2, m2)
+    assert not t1.exists() and not t2.exists() and "_tmp_dir" not in m1
+
+
+def test_views_build_rejects_walkin_aliases_preserves_surname_le():
+    db = duckdb.connect()
+    db.execute(
+        "CREATE TABLE raw_wk AS "
+        "SELECT 'O' || i::VARCHAR AS order_id, DATE '2026-01-01' AS order_date, 'SP1' AS product_name, 1.0 AS qty, 'cái' AS unit, 10000.0 AS amount, "
+        "CASE WHEN i % 5 = 0 THEN 'KL' WHEN i % 5 = 1 THEN 'Lẻ' WHEN i % 5 = 2 THEN 'Khách lẻ' WHEN i % 5 = 3 THEN 'Lê' ELSE 'Trần' END AS cname "
+        "FROM range(1, 31) t(i)"
+    )
+    sql_leaky = (
+        "SELECT order_id, order_date, NULL::TIMESTAMP AS order_ts, NULL::VARCHAR AS product_code, NULL::VARCHAR AS product_group, "
+        "product_name, qty, unit, amount, NULL::VARCHAR AS customer_id, cname AS customer_name, NULL::VARCHAR AS staff, "
+        "NULL::VARCHAR AS channel, NULL::VARCHAR AS payment, false AS is_cancelled, false AS is_returned, 'item' AS line_kind FROM raw_wk"
+    )
+    with pytest.raises(ValueError, match="walk-in"):
+        views.build(db, sql_leaky)
+
+    sql_clean = (
+        "SELECT order_id, order_date, NULL::TIMESTAMP AS order_ts, NULL::VARCHAR AS product_code, NULL::VARCHAR AS product_group, "
+        "product_name, qty, unit, amount, NULL::VARCHAR AS customer_id, "
+        "CASE WHEN lower(trim(cname)) IN ('khách lẻ', 'kl', 'lẻ') THEN NULL ELSE cname END AS customer_name, "
+        "NULL::VARCHAR AS staff, NULL::VARCHAR AS channel, NULL::VARCHAR AS payment, "
+        "false AS is_cancelled, false AS is_returned, 'item' AS line_kind FROM raw_wk"
+    )
+    views.build(db, sql_clean)
+    assert sorted(r[0] for r in db.execute("SELECT DISTINCT customer_name FROM v_orders WHERE customer_name IS NOT NULL").fetchall()) == ["Lê", "Trần"]
+
+
+def test_views_time_test_catches_varchar_time_column():
+    db = duckdb.connect()
+    db.execute(
+        "CREATE TABLE sales_time AS SELECT * FROM (VALUES "
+        "('O1', DATE '2026-02-01', '08:15:00', 'SP', 1.0, 10000.0), "
+        "('O2', DATE '2026-02-01', '14:30:00', 'SP', 1.0, 10000.0)"
+        ") AS t(id, ngay, gio, sp, qty, amt)"
+    )
+    sql_midnight = (
+        "SELECT id AS order_id, ngay AS order_date, CAST(ngay AS TIMESTAMP) AS order_ts, NULL::VARCHAR AS product_code, "
+        "NULL::VARCHAR AS product_group, sp AS product_name, qty, 'cái' AS unit, amt AS amount, NULL::VARCHAR AS customer_id, "
+        "NULL::VARCHAR AS customer_name, NULL::VARCHAR AS staff, NULL::VARCHAR AS channel, NULL::VARCHAR AS payment, "
+        "false AS is_cancelled, false AS is_returned, 'item' AS line_kind FROM sales_time"
+    )
+    views.build(db, sql_midnight)
+    with pytest.raises(ValueError, match='"sales_time"\\."gio"'):
+        views.time_test(db, "v_", sql_midnight)
+
+    sql_timed = (
+        "SELECT id AS order_id, ngay AS order_date, CAST(ngay AS DATE) + TRY_CAST(trim(gio) AS TIME) AS order_ts, NULL::VARCHAR AS product_code, "
+        "NULL::VARCHAR AS product_group, sp AS product_name, qty, 'cái' AS unit, amt AS amount, NULL::VARCHAR AS customer_id, "
+        "NULL::VARCHAR AS customer_name, NULL::VARCHAR AS staff, NULL::VARCHAR AS channel, NULL::VARCHAR AS payment, "
+        "false AS is_cancelled, false AS is_returned, 'item' AS line_kind FROM sales_time"
+    )
+    views.build(db, sql_timed)
+    views.time_test(db, "v_", sql_timed)
+
+
+def test_setup_shop_qty_by_price_exception_fallback(tmp_path, capsys):
+    from types import SimpleNamespace
+    from src.pipeline import Pipeline
+
+    (tmp_path / "rulebook.md").write_text("# Rulebook", encoding="utf-8")
+    out_dir = tmp_path / "out"
+    args = SimpleNamespace(
+        data=tmp_path, output=out_dir, fewshot=None, k=2, hide_raw=False, debt_views=False,
+    )
+    pipe = Pipeline(args)
+    db = duckdb.connect()
+    db.execute(
+        "CREATE TABLE raw_dup AS "
+        "SELECT 'O' || i::VARCHAR AS id, DATE '2026-03-01' AS d, "
+        "CASE WHEN i % 2 = 0 THEN 'Bia A' ELSE 'Bia B' END AS p, "
+        "10.0 AS q, 'lon' AS u, 100000.0 AS amt FROM range(1, 21) t(i) "
+        "UNION ALL "
+        "SELECT 'O' || i::VARCHAR AS id, DATE '2026-03-01' AS d, "
+        "CASE WHEN i % 2 = 0 THEN 'Bia A' ELSE 'Bia B' END AS p, "
+        "1.0 AS q, 'lon' AS u, 100000.0 AS amt FROM range(1, 21) t(i)"
+    )
+    sql = (
+        "SELECT id AS order_id, d AS order_date, NULL::TIMESTAMP AS order_ts, NULL::VARCHAR AS product_code, "
+        "NULL::VARCHAR AS product_group, p AS product_name, q AS qty, u AS unit, amt AS amount, "
+        "NULL::VARCHAR AS customer_id, NULL::VARCHAR AS customer_name, NULL::VARCHAR AS staff, NULL::VARCHAR AS channel, "
+        "NULL::VARCHAR AS payment, false AS is_cancelled, false AS is_returned, 'item' AS line_kind FROM raw_dup"
+    )
+    pipe.vtexts["shop_x"] = [sql, sql]
+    pipe.vchecked["shop_x"] = [("fp1", sql), ("fp1", sql)]
+    meta = {"tables": [], "readme": ""}
+    shop = pipe.setup_shop("shop_x", db, meta)
+    out = capsys.readouterr().out
+    assert "qty_by_price failed" in out
+    assert shop.view
+    assert (out_dir / "logs" / "_views_shop_x.json").exists()
+    assert db.execute("SELECT count(*) FROM v_sales").fetchone()[0] == 40
+    db.close()
+
+
+def test_views_build_cleans_walkin_customer_id_when_name_is_null():
+    db = duckdb.connect()
+    db.execute(
+        "CREATE TABLE raw_walkin AS "
+        "SELECT 'O' || i::VARCHAR AS order_id, DATE '2026-04-01' AS order_date, "
+        "'Bim bim' AS product_name, 1.0 AS qty, 'goi' AS unit, 10000.0 AS amount, "
+        "CASE WHEN i <= 40 THEN 'Khách lẻ' ELSE 'KH' || i::VARCHAR END AS customer_id, "
+        "CASE WHEN i <= 40 THEN NULL ELSE 'Khách ' || i::VARCHAR END AS customer_name "
+        "FROM range(1, 101) t(i)"
+    )
+    sql = (
+        "SELECT order_id, order_date, NULL::TIMESTAMP AS order_ts, NULL::VARCHAR AS product_code, "
+        "NULL::VARCHAR AS product_group, product_name, qty, unit, amount, "
+        "customer_id, customer_name, NULL::VARCHAR AS staff, NULL::VARCHAR AS channel, "
+        "NULL::VARCHAR AS payment, false AS is_cancelled, false AS is_returned, 'item' AS line_kind "
+        "FROM raw_walkin"
+    )
+    views.build(db, sql)
+    null_cnt = db.execute("SELECT count(*) FROM v_orders WHERE customer_key IS NULL").fetchone()[0]
+    assert null_cnt == 40
