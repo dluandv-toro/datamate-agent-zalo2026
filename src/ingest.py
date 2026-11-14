@@ -262,6 +262,7 @@ def spelling_map(counts):
 
 
 def canon_spellings(db, tables):
+    """Canonicalize minor spelling/case/accent variants across VARCHAR columns by rebuilding tables cleanly without in-place UPDATEs."""
     cols, counts = [], defaultdict(int)
     for t in tables:
         if t == "calendar":
@@ -275,15 +276,42 @@ def canon_spellings(db, tables):
     if not mapping:
         return 0
     db.register("_m", pd.DataFrame({"v": list(mapping), "c": list(mapping.values())}))
-    db.execute("CREATE TEMP TABLE _spell AS SELECT * FROM _m")
-    db.unregister("_m")
-    changed = 0
-    for t, col in cols:
-        n = db.execute(f"SELECT count(*) FROM {quote(t)} x JOIN _spell m ON x.{quote(col)} = m.v").fetchone()[0]
-        if n:
-            db.execute(f"UPDATE {quote(t)} SET {quote(col)} = m.c FROM _spell m WHERE {quote(t)}.{quote(col)} = m.v")
-            changed += n
-    db.execute("DROP TABLE _spell")
+    try:
+        db.execute("CREATE OR REPLACE TEMP TABLE _datamate_spell AS SELECT * FROM _m")
+    finally:
+        db.unregister("_m")
+    try:
+        by_table = defaultdict(list)
+        changed = 0
+        for t, col in cols:
+            n = db.execute(f"SELECT count(*) FROM {quote(t)} x JOIN _datamate_spell m ON x.{quote(col)} = m.v").fetchone()[0]
+            if n:
+                by_table[t].append(col)
+                changed += n
+        if not by_table:
+            return 0
+        temp_tables = {r[0] for r in db.execute("SELECT table_name FROM duckdb_tables() WHERE temporary").fetchall()}
+        for t, rep_cols in by_table.items():
+            all_cols = [r[0] for r in db.execute(f"DESCRIBE {quote(t)}").fetchall()]
+            rep_set = set(rep_cols)
+            joins, selects = [], []
+            for idx, col in enumerate(all_cols):
+                qc = quote(col)
+                if col in rep_set:
+                    alias = f"__sp_{idx}"
+                    joins.append(f"LEFT JOIN _datamate_spell AS {alias} ON __datamate_src.{qc} = {alias}.v")
+                    selects.append(f"coalesce({alias}.c, __datamate_src.{qc}) AS {qc}")
+                else:
+                    selects.append(f"__datamate_src.{qc}")
+            order = "" if any(c.lower() == "rowid" for c in all_cols) else " ORDER BY __datamate_src.rowid"
+            kind = "TEMP TABLE" if t in temp_tables else "TABLE"
+            # Rebuild affected tables via CREATE OR REPLACE instead of in-place UPDATE to prevent DuckDB UpdateSegment<string_t> segfaults.
+            db.execute(
+                f"CREATE OR REPLACE {kind} {quote(t)} AS "
+                f"SELECT {', '.join(selects)} FROM {quote(t)} AS __datamate_src {' '.join(joins)}{order}"
+            )
+    finally:
+        db.execute("DROP TABLE IF EXISTS _datamate_spell")
     return changed
 
 
