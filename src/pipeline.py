@@ -39,6 +39,22 @@ def load_questions(a):
     return [q for q in qs if q["business_id"] in shops], shops
 
 
+def _extract_thinking(ts):
+    """Extract raw reasoning text before </think> from samples that used thinking mode."""
+    out = []
+    for t in ts:
+        if "<think>" in t:
+            body = t.split("</think>")[0] if "</think>" in t else t
+            thought = body.split("<think>", 1)[-1].strip()
+            if thought:
+                out.append(thought)
+        elif "</think>" in t:
+            thought = t.split("</think>", 1)[0].strip()
+            if thought:
+                out.append(thought)
+    return out if out else None
+
+
 @dataclass
 class Shop:
     name: str
@@ -420,8 +436,24 @@ class Pipeline:
             per_q = (time.time() - tb) / max(1, len(todo))
             for q, (r, ans, conf), ts, ps, es, cs in zip(todo, self.decide(todo, preds, pools), texts, preds, errs, chats):
                 results[q["id"]] = r
-                rec = {"id": q["id"], "business_id": b, "question": q["question"], "final": r, "vote": ans, "conf": conf,
-                       "elapsed_seconds": round(per_q, 2), "samples": [{"text": t, "pred": pr, "error": e} for t, pr, e in zip(ts, ps, es)]}
+                thoughts = _extract_thinking(ts)
+                codes = [sql for t in ts if (sql := parse(t)[1])]
+                outputs = [pr for pr in ps if pr is not None]
+                rec = {
+                    "id": q["id"],
+                    "business_id": b,
+                    "question": q["question"],
+                    "answer": r,
+                    "final": r,
+                    "vote": ans,
+                    "conf": conf,
+                    "elapsed_ms": max(0, int(round(per_q * 1000))),
+                    "elapsed_seconds": round(per_q, 2),
+                    "thinking": thoughts,
+                    "code": codes,
+                    "output": outputs,
+                    "samples": [{"text": t, "pred": pr, "error": e} for t, pr, e in zip(ts, ps, es)],
+                }
                 if a.save_prompts:
                     rec["prompt_user"] = cs[0][1]["content"]
                 tr.write(json.dumps(rec, ensure_ascii=False, default=str) + "\n")

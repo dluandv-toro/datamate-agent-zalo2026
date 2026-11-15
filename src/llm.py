@@ -16,6 +16,8 @@ class Engine:
         if enforce_eager and "enforce_eager" not in kwargs:
             kwargs["enforce_eager"] = True
         kwargs.setdefault("language_model_only", True)
+        use_quant = quant if (quant and str(quant).lower() != "none") else None
+        use_lora = lora if (lora and os.path.exists(str(lora))) else None
 
         self.llm = LLM(
             model=model,
@@ -26,11 +28,11 @@ class Engine:
             disable_log_stats=False,
             seed=seed,
             trust_remote_code=True,
-            **({"quantization": quant} if quant else {}),
-            **({"enable_lora": True, "max_lora_rank": 64, "max_loras": 1} if lora else {}),
+            **({"quantization": use_quant} if use_quant else {}),
+            **({"enable_lora": True, "max_lora_rank": 64, "max_loras": 1} if use_lora else {}),
             **kwargs
         )
-        self.lora = LoRARequest("sql", 1, str(lora)) if lora else None
+        self.lora = LoRARequest("sql", 1, str(use_lora)) if use_lora else None
         self.tokenizer = self.llm.get_tokenizer()
         tmpl = str(getattr(self.tokenizer, "chat_template", ""))
         self.supports_thinking = "enable_thinking" in tmpl or "<think>" in tmpl

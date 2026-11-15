@@ -1,29 +1,33 @@
-FROM pytorch/pytorch:2.4.0-cuda12.1-cudnn9-runtime
+FROM vllm/vllm-openai:v0.33.0
 
-WORKDIR /app
+ENTRYPOINT []
 
-# Install uv
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
-
-# Configure uv
-ENV UV_PROJECT_ENVIRONMENT=/app/.venv \
-    UV_COMPILE_BYTECODE=1 \
-    UV_LINK_MODE=copy
-
-# Install dependencies
-COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-dev
-
-# Copy application source code
-COPY . /app/
-
-# Runtime environment
-ENV PATH="/app/.venv/bin:$PATH" \
-    HF_HUB_OFFLINE=1 \
+ENV HF_HUB_OFFLINE=1 \
+    TRANSFORMERS_OFFLINE=1 \
+    PIP_NO_CACHE_DIR=1 \
+    NCCL_P2P_DISABLE=1 \
+    VLLM_NO_USAGE_STATS=1 \
     VLLM_WORKER_MULTIPROC_METHOD=spawn \
+    VLLM_USE_FLASHINFER_SAMPLER=0 \
+    TOKENIZERS_PARALLELISM=false \
     PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONHASHSEED=0 \
+    PYTHONPATH=/code
 
-ENTRYPOINT ["python", "-m", "src.predict"]
-CMD ["--help"]
+WORKDIR /code
 
+COPY requirements.txt /code/requirements.txt
+RUN pip install --no-cache-dir -r /code/requirements.txt \
+    && python3 -c "import importlib.metadata as m, duckdb, pandas, openpyxl, python_calamine, tabulate; assert m.version('vllm')=='0.33.0'; assert m.version('transformers')=='5.20.2'; assert duckdb.__version__=='2.0.0'; assert pandas.__version__=='2.2.3'"
+
+# Copy model weights first so code changes reuse cached weight layers
+COPY models/ /code/models/
+COPY training_code/ /code/training_code/
+COPY assets/ /code/assets/
+COPY pyproject.toml README.md predict.sh model_manifest.json /code/
+COPY src/ /code/src/
+
+RUN chmod +x /code/predict.sh
+
+CMD ["bash", "/code/predict.sh"]
