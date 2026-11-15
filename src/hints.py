@@ -129,6 +129,33 @@ def period_hints(question, as_of, db=None):
         except ValueError:
             pass
 
+    nxt = d + timedelta(days=1)
+    yest = d - timedelta(days=1)
+    mon = d - timedelta(days=d.weekday())
+    m1 = d.replace(day=1)
+    pm_end = m1 - timedelta(days=1)
+    pm1 = pm_end.replace(day=1)
+    pm_same = pm1.replace(day=min(d.day, pm_end.day))
+    t_no_cum = re.sub(r"(?:^|_)(?:tinh_)?(?:den|toi|het)_(?:het_)?(?:hom_nay|bua_nay|hnay|hom_ni|bua_ni|gio|nay)(?=_|$)", "", t)
+    if re.search(r"(?:^|_)(?:hom_nay|bua_nay|hnay|hom_ni|bua_ni)(?=_|$)", t_no_cum):
+        out.append(f"hôm nay / bữa nay ({d}) = [{d}, {nxt})")
+    if re.search(r"(?:^|_)(?:hom_qua|bua_qua|hqua|bqua)(?=_|$)", t):
+        out.append(f"hôm qua / bữa qua ({yest}) = [{yest}, {d})")
+    if re.search(r"(?:^|_)tuan_nay(?=_|$)", t):
+        out.append(f"tuần này = [{mon}, {nxt})")
+    if re.search(r"(?:^|_)tuan_(?:truoc|roi)(?=_|$)", t):
+        out.append(f"tuần trước = [{mon - timedelta(days=7)}, {mon})")
+    has_this_month = bool(re.search(r"(?:^|_)(?:thang_nay|dau_thang_(?:toi|den)_(?:nay|hom_nay|bua_nay|hnay|bua_ni|gio))(?=_|$)", t))
+    if has_this_month:
+        out.append(f"tháng này = [{m1}, {nxt})")
+    has_whole_prev = bool(re.search(r"(?:^|_)(?:ca|nguyen)_thang_truoc(?=_|$)", t))
+    if re.search(r"(?:^|_)cung_ky_thang_truoc(?=_|$)", t) or (
+        (has_this_month or re.search(r"(?:^|_)so_voi_thang_truoc(?=_|$)", t)) and "thang_truoc" in t and not has_whole_prev
+    ):
+        out.append(f"cùng kỳ tháng trước (same days 1..{pm_same.day}) = [{pm1}, {pm_same + timedelta(days=1)})")
+    elif has_whole_prev or (re.search(r"(?:^|_)thang_truoc(?=_|$)", t) and not has_this_month and "cung_ky" not in t):
+        out.append(f"tháng trước = [{pm1}, {m1})")
+
     return list(dict.fromkeys(out))
 
 
@@ -143,12 +170,16 @@ PERCENT_CUE = re.compile(r"%|(?:^|_)(?:phan_tr\w*|ti_le|ty_le|ti_trong|ty_trong|
 TRIPS = re.compile(r"(?:^|_)(?:dot|luot|chuyen)_(?:\w+_)?(?:giao|hang)(?:_|$)|giao_(?:\w+_){0,3}(?:may|bao_nhieu|bn|bnhiu|bao_nhiu)_(?:dot|luot|chuyen)(?:_|$)")
 LOT = re.compile(r"het_han(?:_|$)|han_dung(?!_(?:hom|bua|ngay|ky))|han_su_dung|(?:^|_)hsd(?:_|$)|(?:^|_)lo_(?:hang|ton|thuoc|gan|sap|con|nao|co)(?:_|$)")
 ORDER_PAY = re.compile(r"(?:^|_)(?:khach_phai_tra|khach_tra(?!_(?:hang|lai|ve|sp|do|thuoc))|tien_bot|duoc_bot|thu_(?:mua_|lai_)?may_cu|tro_gia)(?:_|$)")
+ADJUST_FEE_CUE = re.compile(r"(?:^|_)(?:phi_ship|tien_ship|phi_giao_hang|phi_van_chuyen|voucher|dung_diem|doi_diem|giam_nho_dung_diem)(?:_|$)")
 PHONE_LINE = re.compile(r"(?:^|_)dong_(?:may|dien_thoai|dt)(?:_|$)")
 WORKER_JOIN = re.compile(r"(?:^|_)(?:hoa_hong|hue_hong|tho)(?:_|$)")
 DUE_DATE_LOG = re.compile(r"(?:^|_)(?:ngay_phai_tra|han_no|han_tra|ban_chiu|qua_han_tra)(?:_|$)")
 EXCLUSION_CUE = re.compile(r"(?:^|_)(?:khong_tinh|ngoai_tru|loai_tru|khong_bao_gom|tru_cac|tru_nhung)(?:_|$)|(?:^|_)tru_.*_(?:ra|nhe)(?:_|$)")
 INSTALLMENT_CUE = re.compile(r"(?:^|_)(?:tra_gop|ky_gop|han_gop|qua_han_gop|so_ky|gop_thang|gop_moi_thang|lich_gop|tra_truoc|khach_gop|no_gop)(?:_|$)")
 REPAIR_TEXT_COL = re.compile(r"(?:^|_)(?:lam_gi|cong_viec|xe|dich_vu|hang_muc|mo_ta)(?:_|$)")
+SUBJECTIVE_CUE = re.compile(
+    r"(?:^|_)(?:uy_tin|dang_tin_cay|nhiet_tinh|than_thien|de_tinh|vui_ve|trung_thuc|lich_su|thai_do|ngon_nhat|chat_luong_tot_nhat|hop_ve_sinh|sach_se|dep_nhat)(?:_|$)"
+)
 
 
 def lot_hint(question, meta):
@@ -182,9 +213,12 @@ def grain_hints(question, meta=None):
         out.append("DELIVERY TRIPS (rulebook): each trip (đợt, 'Lượt giao') of each order counts once: COUNT(DISTINCT (order id, trip number)) over the delivery log rows dated in the period.")
     if ORDER_PAY.search(t):
         out.append("ORDER PAYABLE GRAIN (rulebook): v_orders.revenue is the sum of line amounts BEFORE order-level discounts (Bớt, Chiết khấu) and trade-ins (Thu máy cũ). "
-                   "When asked how much customers pay ('khách phải trả', 'khách trả', 'trừ tiền bớt', 'trừ thu máy cũ'), NEVER use v_orders.revenue if the raw sales table has a payable column (e.g. \"Khách trả\"): "
-                   "query the raw sales table where NOT _don_huy AND NOT _don_tra (filtering by the order's date <= today/window), deduplicated to 1 row per order (GROUP BY order_id / \"STT\" using MAX(\"Khách trả\")), BEFORE summing or joining companion tables like thumaycu! "
-                   "When querying a trade-in table (thumaycu), join valid non-cancelled orders (v_orders ON CAST(TRY_CAST(\"Trừ vào (STT sổ bán)\" AS BIGINT) AS VARCHAR) = order_id) when the question asks about valid orders or customer spend.")
+                   "In multi-line sales tables (e.g. sobanhang_so_ban_hang), order-level columns like \"Khách trả\", \"Bớt\", and \"Thu máy cũ\" repeat on EVERY item line of the same order/\"STT\": "
+                   "ALWAYS query the raw sales table where NOT _don_huy AND NOT _don_tra (filtering order date in the window / <= today) and deduplicate to 1 row per order (GROUP BY \"STT\" / order_id using MAX(col)) BEFORE summing — NEVER SUM(\"Thu máy cũ\") or SUM(\"Khách trả\") across raw item lines! "
+                   "When a separate trade-in table exists (thumaycu), ALWAYS join ONLY \"v_orders\" (1 row per valid order: JOIN \"v_orders\" o ON CAST(TRY_CAST(t.\"Trừ vào (STT sổ bán)\" AS BIGINT) AS VARCHAR) = o.order_id) — NEVER join thumaycu to the multi-line raw sales table \"sobanhang_all\" (which multiplies trade-ins by the number of items in the order).")
+    if ADJUST_FEE_CUE.search(t):
+        out.append("ORDER ADJUSTMENTS & SHIPPING FEES (rulebook): voucher discounts, point redemptions ('Dùng ... điểm') and shipping fees ('Phí ship', 'Phí giao hàng') ONLY count on VALID orders (not cancelled, not returned) by the invoice/order date, and their total is reported as a POSITIVE number (e.g. ROUND(SUM(ABS(amount)))). "
+                   "In v_sales_all they have line_kind = 'adjust', so prefer querying v_sales_all WHERE is_valid AND line_kind = 'adjust' (or if querying a raw sales table directly, ALWAYS filter NOT _don_huy AND NOT _don_tra).")
     if DUE_DATE_LOG.search(t):
         out.append("GRAIN: Credit due-date / companion log (Sổ hạn nợ / sohanno): companion tables that only store (Mã đơn hàng, Ngày phải trả) do NOT have order_date or cancelled status and contain future orders beyond today! "
                    "You MUST JOIN v_orders (or the sales table) ON Mã đơn hàng = order_id and filter order_date <= today AND NOT is_cancelled (and NOT is_returned). "
@@ -211,8 +245,10 @@ def grain_hints(question, meta=None):
                    "contract_date = MIN(TRY_CAST(\"Ngày\" AS DATE)), price = MAX(\"Giá\"), upfront = COALESCE(MAX(\"Trả trước\"), 0), periods = CAST(MAX(\"Số kỳ\") AS INT), monthly = MAX(\"Góp/tháng\"), due_day = CAST(MAX(\"Hạn góp (ngày)\") AS INT), "
                    "and paid_to_date = COALESCE(SUM(\"Đã góp\") FILTER (WHERE TRY_CAST(COALESCE(\"Ngày góp\", \"Ngày\") AS DATE) <= as_of), 0) — NEVER write row-level SUM(\"Giá\" - \"Trả trước\" - \"Đã góp\") because \"Giá\" is NULL on continuation rows! "
                    "Total remaining contract debt (including future not-yet-due periods, 'tính cả kỳ chưa tới hạn' / 'kể cả kỳ chưa tới hạn') = GREATEST((price - upfront) - paid_to_date, 0). "
-                   "For overdue schedules, generate period n in 1..periods (LATERAL generate_series(1, CAST(periods AS BIGINT))) with due_date = CAST(date_trunc('month', contract_date) + n * INTERVAL '1 month' + (due_day - 1) * INTERVAL '1 day' AS DATE): "
-                   "period n is unpaid if n * monthly > paid_to_date (remaining on period n = GREATEST(0, LEAST(monthly, n * monthly - paid_to_date))), and overdue as of as_of when due_date < as_of AND unpaid.")
+                   "For overdue schedules, generate period n in 1..periods using CROSS JOIN generate_series(1, CAST(periods AS BIGINT)) AS _gs(n) (ALWAYS specify BOTH table and column alias AS _gs(n) so _gs.n is BIGINT, never STRUCT) with due_date = CAST(date_trunc('month', contract_date) + _gs.n * INTERVAL '1 month' + (due_day - 1) * INTERVAL '1 day' AS DATE): "
+                   "period _gs.n is unpaid if _gs.n * monthly > paid_to_date (remaining on period = GREATEST(0, LEAST(monthly, _gs.n * monthly - paid_to_date))), and overdue as of as_of when due_date < as_of AND unpaid.")
+    if SUBJECTIVE_CUE.search(t):
+        out.append("UNANSWERABLE SUBJECTIVE TRAIT (rulebook §7): adjectives like 'uy tín', 'đáng tin cậy' (reputable/trustworthy supplier), 'nhiệt tình', 'thân thiện', 'vui vẻ', 'trung thực', 'ngon nhất', 'chất lượng tốt nhất' are subjective qualities NOT defined in the rulebook (do NOT confuse 'nhà cung cấp uy tín / đáng tin cậy' with 'nhà cung cấp chính', and do NOT confuse 'thợ nhiệt tình nhất' with 'thợ làm nhiều nhất / chăm chỉ nhất'). Unless a table explicitly has a rating/review column recording that exact trait, output TYPE: unanswerable and SELECT 1.")
     if meta and any(REPAIR_TEXT_COL.search(ckey(c[0])) for tab in meta.get("tables", []) for c in tab.get("columns", [])):
         if not ORDER_PAY.search(t) and re.search(r"(?:^|_)(?:bao_nhieu|may|so|ty_le|ti_le|doanh_thu|tong|xe|dong_xe|bien_so|ca|sua|thay|lam|va|dien|lap|hop_so|luot|lan|khach_quen|quay_lai|bao_hanh|nhieu_nhat|cao_nhat|it_nhat|top)(?:_|$)", t):
             out.append("FREE-TEXT / VEHICLE / WORK MATCHING: DuckDB strip_accents('đ') keeps 'đ', so always normalize text with replace(strip_accents(lower(col)), 'đ', 'd') before keyword matching "

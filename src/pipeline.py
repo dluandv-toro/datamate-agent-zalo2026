@@ -206,15 +206,15 @@ class Pipeline:
             if sql and len(bad := views.mixed_price_items(db, "v_sales")) >= 2:
                 fixed = views.qty_by_price(sql)
                 try:
-                    views.build(db, fixed)
+                    views._timed_run(db, lambda: views.build(db, fixed), timeout=60, cleanup_prefix="v_")
                     left = views.mixed_price_items(db, "v_sales")
                     if len(left) < len(bad):
                         sql = fixed
                     else:
-                        views.build(db, sql)
+                        views._timed_run(db, lambda: views.build(db, sql), timeout=60, cleanup_prefix="v_")
                     print(f"[views] {b}: price per qty differs on {len(bad)} items -> fixed={sql == fixed}", flush=True)
                 except Exception as e:
-                    views.build(db, sql)
+                    views._timed_run(db, lambda: views.build(db, sql), timeout=60, cleanup_prefix="v_")
                     print(f"[views] {b}: qty_by_price failed ({str(e)[:200]}); keeping original view", flush=True)
         if b in vtexts:
             nk = len(vtexts[b]) or (vfixed[b].get("k") if b in vfixed else 0) or a.k
@@ -231,9 +231,9 @@ class Pipeline:
             dk = dfixed[b].get("k", a.k) if b in dfixed else len(dchecked[b])
             if sqls and (dfixed[b]["used"] if b in dfixed else debts.accept(dfps, dn, dk or a.k)):
                 try:
-                    debts.build(db, sqls)
+                    debts._timed_run(db, lambda: debts.build(db, sqls), timeout=60, cleanup_prefix="v_debt_")
                     debt = debts.describe(dn, dk)
-                except ValueError as e:
+                except Exception as e:
                     print(f"[debts] {b}: rejected: {str(e)[:200]}", flush=True)
             if a.output:
                 (a.output / "logs" / f"_debt_{b}.json").write_text(json.dumps({"agree": dn, "k": dk, "used": bool(debt), "sqls": sqls, "checked": dfps,

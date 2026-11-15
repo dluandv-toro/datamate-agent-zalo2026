@@ -78,6 +78,6 @@ def decide(ans, conf, threshold):
 def final_answer(ans, conf, threshold, out_of_range=False, answer_unanswerable=False):
     r = ({"type": "unanswerable", "reason": "period outside the shop's data dates"} if out_of_range
          else ans if decide(ans, conf, threshold) else {"type": "abstain"})
-    if answer_unanswerable and not out_of_range and ans.get("type") == "unanswerable" and conf >= max(threshold, 0.70):
+    if answer_unanswerable and not out_of_range and ans.get("type") == "unanswerable" and conf >= max(threshold, 0.58):
         r = ans
     return r

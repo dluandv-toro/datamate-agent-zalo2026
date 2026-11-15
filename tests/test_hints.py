@@ -178,3 +178,33 @@ def test_hints_installment_and_khach_tra_warnings():
     text_pay = "\n".join(hints.grain_hints(meta_pay))
     assert "v_orders.revenue" in text_pay
     assert "Khách trả" in text_pay
+
+
+def test_v7_period_and_grain_hints_and_vay_particle():
+    from src.hints import period_hints, grain_hints
+    from src.prompts import chat, repair_hint
+
+    # Relative period bounds (today / bua nay / hom qua / this month vs same days last month)
+    p_today = period_hints("Bữa nay quán bán được bao nhiêu tiền?", "2025-07-26")
+    assert any("[2025-07-26, 2025-07-27)" in h for h in p_today)
+
+    p_yest = period_hints("Hôm qua có mấy đơn?", "2026-06-10")
+    assert any("[2026-06-09, 2026-06-10)" in h for h in p_yest)
+
+    p_cmp = period_hints("Tháng này tới hôm nay, doanh thu so với cùng kỳ tháng trước tăng hay giảm bao nhiêu %?", "2026-06-30")
+    assert any("[2026-06-01, 2026-07-01)" in h for h in p_cmp)
+    assert any("[2026-05-01, 2026-05-31)" in h for h in p_cmp)
+    assert not any("[2026-06-30, 2026-07-01)" in h for h in p_cmp)
+
+    # Adjust fees, trade-ins, subjective unanswerable, and vay particle gloss
+    assert any("ORDER ADJUSTMENTS & SHIPPING FEES" in h for h in grain_hints("Tháng 5 tổng phí ship và voucher là bao nhiêu?"))
+    assert any("NEVER join thumaycu" in h and "GROUP BY" in h for h in grain_hints("Tổng tiền thu máy cũ tháng này là bao nhiêu?"))
+    assert any("UNANSWERABLE SUBJECTIVE TRAIT" in h for h in grain_hints("Nhà cung cấp nào uy tín nhất?"))
+    assert any("UNANSWERABLE SUBJECTIVE TRAIT" in h for h in grain_hints("Ai là thợ nhiệt tình nhất?"))
+    assert any("AS _gs(n)" in h for h in grain_hints("Có mấy khách trả góp quá hạn?"))
+
+    msgs = chat("SYS", "CTX", {"question": "Hom qua tiem len duoc may don vay?", "as_of_date": "2026-06-10"})
+    assert "vay (cuối câu hỏi) = vậy" in msgs[1]["content"]
+    msgs_loan = chat("SYS", "CTX", {"question": "Khách nào còn tiền vay nhiều nhất?", "as_of_date": "2026-06-10"})
+    assert "KHÔNG phải tiền vay" not in msgs_loan[1]["content"]
+    assert "AS _gs(n)" in repair_hint("Binder Error: *(STRUCT(generate_series BIGINT), INTERVAL)")

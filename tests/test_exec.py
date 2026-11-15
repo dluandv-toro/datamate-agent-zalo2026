@@ -73,12 +73,42 @@ def test_final_answer_concrete_at_half_and_strict_unanswerable():
         "type": "number",
         "answer": 183804607,
     }
-    assert final_answer({"type": "unanswerable"}, conf=0.583, threshold=0.50, answer_unanswerable=True) == {
+    assert final_answer({"type": "unanswerable"}, conf=0.50, threshold=0.50, answer_unanswerable=True) == {
         "type": "abstain",
+    }
+    assert final_answer({"type": "unanswerable"}, conf=0.583, threshold=0.50, answer_unanswerable=True) == {
+        "type": "unanswerable",
     }
     assert final_answer({"type": "unanswerable"}, conf=0.75, threshold=0.50, answer_unanswerable=True) == {
         "type": "unanswerable",
     }
+
+
+def test_execute_fixes_generate_series_table_alias_to_bigint_column():
+    import duckdb
+    from src.sqlexec import execute
+
+    db = duckdb.connect(":memory:")
+    res = execute(
+        db,
+        "TYPE: number\n```sql\n"
+        "SELECT COUNT(*) FROM (SELECT 3::DOUBLE AS periods) c "
+        "CROSS JOIN generate_series(1, CAST(c.periods AS BIGINT)) AS n "
+        "WHERE CAST(DATE '2026-01-01' + n * INTERVAL '1 month' AS DATE) <= DATE '2026-03-01'\n"
+        "```",
+    )
+    assert res == {"type": "number", "answer": 2}
+
+    res2 = execute(
+        db,
+        "TYPE: number\n```sql\n"
+        "SELECT COUNT(*) FROM (SELECT 3::BIGINT AS periods) c "
+        "CROSS JOIN LATERAL generate_series(1, c.periods) n "
+        "WHERE (n - 1) >= 1\n"
+        "```",
+    )
+    assert res2 == {"type": "number", "answer": 2}
+    db.close()
 
 
 def test_to_answer_rejects_empty_and_null_tables():

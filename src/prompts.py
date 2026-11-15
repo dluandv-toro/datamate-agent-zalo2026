@@ -78,6 +78,8 @@ def chat(system, biz_ctx, q, shots=""):
     ql = q["question"].lower()
     words = re.findall(r"\w+", ql)
     phrase_gloss = ["o đờ = đơn hàng"] if re.search(r"\bo\s*đờ\b", ql) else []
+    if re.search(r"\b(?:m[aấ]y|bao\s*nhi[eê]u|bnhiu|bnh|bn|n[aà]o|g[iì]|sao|[đd][aâ]u)\b.*\bvay\s*\??\s*$", ql) and not re.search(r"\b(?:ti[eề]n|cho|kho[aả]n|đi)\s+vay\b", ql):
+        phrase_gloss.append("vay (cuối câu hỏi) = vậy (trợ từ, KHÔNG phải tiền vay)")
     gloss = [f"{w} = {SLANG[w]}" for w in dict.fromkeys(words) if w in SLANG] + phrase_gloss + money_gloss(q["question"])
     user = (biz_ctx + "\n\nDATE ANCHORS:\n" + date_anchors(q["as_of_date"])
             + "".join("\n" + p for p in periods)
@@ -105,8 +107,8 @@ def repair_hint(err):
         return "A column outside every aggregate must be in GROUP BY: put the whole per-row expression inside the aggregate, e.g. SUM(amount * \"rate %\" / 100), or add that column to GROUP BY.\n"
     if "Ambiguous reference" in err:
         return "Qualify every column in joined queries with its table alias (e.g. s.\"col\", c.\"col\").\n"
-    if "generate_series" in err or "strftime" in err and "DATE" in err:
-        return "In generate_series(a, b), cast bounds with CAST(... AS BIGINT); for dates, compare CAST(col AS DATE) instead of strftime(...).\n"
+    if "generate_series" in err or ("strftime" in err and "DATE" in err):
+        return "In DuckDB, alias generate_series with BOTH table and column name: CROSS JOIN generate_series(1, CAST(n AS BIGINT)) AS _gs(n) and use _gs.n (writing AS n alone creates a STRUCT, causing Binder Error on n * INTERVAL); for dates, compare CAST(col AS DATE) instead of strftime(...).\n"
     if "not found in FROM clause" in err:
         return ("Use only the columns SCHEMA lists for that table, exact-quoted. Remember v_sales/v_orders ONLY hold the canonical columns "
                 "(query the raw table directly for extra columns like unit cost, notes, vehicle, batch or payment detail; a column of another table needs a JOIN).\n")

@@ -67,6 +67,32 @@ def parse(text):
     return tuple(blocks)
 
 
+def _drop_debt_prefix(db, prefix):
+    for n in ("orders_raw", "pay_raw", "orders", "payments"):
+        try:
+            db.execute(f"DROP TABLE IF EXISTS {prefix}{n}")
+        except Exception:
+            pass
+    if prefix != "v_debt_":
+        try:
+            db.execute(f"DROP MACRO TABLE IF EXISTS {prefix}at")
+        except Exception:
+            pass
+
+
+def _timed_run(db, fn, timeout=60, cleanup_prefix=None):
+    timer = threading.Timer(timeout, db.interrupt)
+    timer.start()
+    try:
+        return fn()
+    except Exception:
+        if cleanup_prefix:
+            _drop_debt_prefix(db, cleanup_prefix)
+        raise
+    finally:
+        timer.cancel()
+
+
 def build(db, sqls, prefix="v_debt_"):
     o, p = sqls
     walkin_sql = ", ".join(f"'{w}'" for w in _WALKIN_EXACT)
@@ -172,7 +198,9 @@ def build(db, sqls, prefix="v_debt_"):
         and db.execute(f"SELECT bool_or(is_credit) FROM {prefix}orders").fetchone()[0]
     ):
         raise ValueError(
-            f"{paid_now} of {owing} orders still owing at {last} are not sold on credit"
+            f"{paid_now} of {owing} orders still owing at {last} are not sold on credit: "
+            "non-credit orders (cash/bank transfer) are paid in full at purchase — either include their payment on order_date in the second SELECT, "
+            "or set no_debt = TRUE for non-credit orders when only credit orders are tracked"
         )
     return (
         n,
@@ -184,28 +212,32 @@ def build(db, sqls, prefix="v_debt_"):
     )
 
 
-def check(db, texts, allow_none=True):
-    out = []
+def check(db, texts, allow_none=True, timeout=60):
+    out, cache = [], {}
     for t in texts:
-        timer = threading.Timer(60, db.interrupt)
-        timer.start()
         try:
             sqls = parse(t)
-            if sqls is None and not allow_none:
-                out.append((None, "NONE is not allowed when repairing a failed SQL draft; fix and output two ```sql``` blocks."))
-            else:
-                out.append(
-                    ("none", None)
-                    if sqls is None
-                    else (build(db, sqls, "_cand_debt_"), sqls)
-                )
         except Exception as e:
             out.append((None, str(e)[:300]))
-        finally:
-            timer.cancel()
-    for n in ("orders_raw", "pay_raw", "orders", "payments"):
-        db.execute(f"DROP TABLE IF EXISTS _cand_debt_{n}")
-    db.execute("DROP MACRO TABLE IF EXISTS _cand_debt_at")
+            continue
+        if sqls is None:
+            out.append(
+                ("none", None)
+                if allow_none
+                else (None, "NONE is not allowed when repairing a failed SQL draft; fix and output two ```sql``` blocks.")
+            )
+            continue
+        if sqls in cache:
+            out.append(cache[sqls])
+            continue
+        try:
+            fp = _timed_run(db, lambda sqls=sqls: build(db, sqls, "_cand_debt_"), timeout=timeout, cleanup_prefix="_cand_debt_")
+            res = (fp, sqls)
+        except Exception as e:
+            res = (None, str(e)[:300])
+        cache[sqls] = res
+        out.append(res)
+    _drop_debt_prefix(db, "_cand_debt_")
     return out
 
 

@@ -432,3 +432,284 @@ def test_pipeline_setup_shop_keeps_uncontested_strict_view_and_build_chats_uses_
     assert chats[0][0][0]["content"] == p.systems[0]
     assert chats[0][1][0]["content"] == p.alt_system
     db.close()
+
+
+def test_views_build_splits_inline_topping_and_canonicalizes():
+    import datetime as dt
+    import duckdb
+    from src import views
+
+    db = duckdb.connect(":memory:")
+    db.execute(
+        """
+        CREATE TABLE orders (
+            oid VARCHAR,
+            ngay DATE,
+            ten_sp VARCHAR,
+            sl DOUBLE,
+            dvt VARCHAR,
+            tong DOUBLE
+        )
+        """
+    )
+    db.executemany(
+        "INSERT INTO orders VALUES (?, ?, ?, ?, ?, ?)",
+        [
+            ("O1", dt.date(2026, 4, 1), "Cà phê sữa (M)", 1.0, "ly", 29000.0),
+            ("O2", dt.date(2026, 4, 2), "Cà phê sữa (M) + Thạch cà phê (7.000đ)", 1.0, "ly", 36000.0),
+            ("O3", dt.date(2026, 4, 3), "Cà phê sữa (M) + Thạch cà phê (7.000đ)", 1.0, "ly", 36000.0),
+            ("O4", dt.date(2026, 4, 4), "Ca phe sua (M) + 2 Thach ca phe (14.000đ)", 1.0, "ly", 43000.0),
+            ("O5", dt.date(2026, 4, 5), "Latte (M) + THẠCH CÀ PHÊ (7.000đ)", 1.0, "ly", 47000.0),
+        ],
+    )
+    sql = """
+    SELECT
+        oid AS order_id,
+        ngay AS order_date,
+        CAST(ngay AS TIMESTAMP) AS order_ts,
+        ten_sp AS product_code,
+        NULL::VARCHAR AS product_group,
+        ten_sp AS product_name,
+        sl AS qty,
+        dvt AS unit,
+        tong AS amount,
+        NULL::VARCHAR AS customer_id,
+        NULL::VARCHAR AS customer_name,
+        NULL::VARCHAR AS staff,
+        NULL::VARCHAR AS channel,
+        NULL::VARCHAR AS payment,
+        FALSE AS is_cancelled,
+        FALSE AS is_returned,
+        'item' AS line_kind
+    FROM orders
+    """
+    views.build(db, sql, prefix="v_")
+
+    raw_total = db.execute("SELECT SUM(tong) FROM orders").fetchone()[0]
+    view_total = db.execute("SELECT SUM(amount) FROM v_sales").fetchone()[0]
+    assert view_total == raw_total
+
+    cps = db.execute(
+        """
+        SELECT product_name, product_code, COUNT(*), SUM(qty), SUM(amount)
+        FROM v_sales
+        WHERE lower(strip_accents(product_name)) LIKE '%ca phe sua%'
+        GROUP BY 1, 2
+        """
+    ).fetchall()
+    assert cps == [("Cà phê sữa (M)", "Cà phê sữa (M)", 4, 4.0, 116000.0)]
+
+    topping = db.execute(
+        """
+        SELECT product_name, product_code, unit, COUNT(*), SUM(qty), SUM(amount)
+        FROM v_sales
+        WHERE lower(strip_accents(product_name)) LIKE '%thach ca phe%'
+        GROUP BY 1, 2, 3
+        """
+    ).fetchall()
+    assert topping == [("Topping Thạch cà phê", "Topping Thạch cà phê", "phần", 4, 5.0, 35000.0)]
+    db.close()
+
+
+def test_views_catalog_test_catches_literal_coalesce_and_missing_or_join():
+    import datetime as dt
+    import duckdb
+    from src import views
+
+    db = duckdb.connect(":memory:")
+    db.execute("CREATE TABLE cat (ghi_tat VARCHAR, ten_hang VARCHAR, loai VARCHAR)")
+    db.executemany(
+        "INSERT INTO cat VALUES (?, ?, ?)",
+        [
+            ("IP15P", "iPhone 15 Pro", "máy mới"),
+            ("OLMS", "Ốp lưng MagSafe", "phụ kiện"),
+            ("C20W", "Củ sạc 20W", "phụ kiện"),
+        ],
+    )
+    db.execute("CREATE TABLE sb (stt VARCHAR, ngay DATE, hang VARCHAR, sl DOUBLE, tien DOUBLE)")
+    rows = []
+    for i in range(1, 9):
+        rows.append((str(i), dt.date(2026, 4, i), "IP15P", 1.0, 25000000.0))
+    rows.append(("9", dt.date(2026, 4, 9), "Ốp lưng MagSafe", 1.0, 350000.0))
+    rows.append(("10", dt.date(2026, 4, 10), "Củ sạc 20W", 1.0, 450000.0))
+    db.executemany("INSERT INTO sb VALUES (?, ?, ?, ?, ?)", rows)
+
+    def _make_sql(pg_expr: str, join_cond: str) -> str:
+        return f"""
+        SELECT
+            s.stt AS order_id,
+            s.ngay AS order_date,
+            CAST(s.ngay AS TIMESTAMP) AS order_ts,
+            s.hang AS product_code,
+            {pg_expr} AS product_group,
+            COALESCE(c.ten_hang, s.hang) AS product_name,
+            s.sl AS qty,
+            'cái' AS unit,
+            s.tien AS amount,
+            NULL::VARCHAR AS customer_id,
+            NULL::VARCHAR AS customer_name,
+            NULL::VARCHAR AS staff,
+            NULL::VARCHAR AS channel,
+            NULL::VARCHAR AS payment,
+            FALSE AS is_cancelled,
+            FALSE AS is_returned,
+            'item' AS line_kind
+        FROM sb s
+        LEFT JOIN cat c ON {join_cond}
+        """
+
+    bad_literal = _make_sql(
+        "COALESCE(c.loai, 'phụ kiện')",
+        "lower(trim(s.hang)) = lower(trim(c.ghi_tat))",
+    )
+    views.build(db, bad_literal, prefix="v_")
+    with pytest.raises(ValueError, match="do NOT fill unmatched product_group"):
+        views.catalog_test(db, "v_", bad_literal)
+
+    bad_missing_or = _make_sql(
+        "c.loai",
+        "lower(trim(s.hang)) = lower(trim(c.ghi_tat))",
+    )
+    views.build(db, bad_missing_or, prefix="v_")
+    with pytest.raises(ValueError, match="match it on every way a line names the item"):
+        views.catalog_test(db, "v_", bad_missing_or)
+
+    good_sql = _make_sql(
+        "c.loai",
+        "lower(trim(s.hang)) = lower(trim(c.ghi_tat)) OR lower(trim(s.hang)) = lower(trim(c.ten_hang))",
+    )
+    views.build(db, good_sql, prefix="v_")
+    assert views.catalog_test(db, "v_", good_sql) is None
+    db.close()
+
+
+def test_views_and_debts_dedup_cache_and_timed_run_cleanup(monkeypatch):
+    import datetime as dt
+    import duckdb
+    import pytest
+    from src import debts, views
+
+    db = duckdb.connect(":memory:")
+    db.execute(
+        """
+        CREATE TABLE sales_raw (
+            oid VARCHAR, ngay DATE, sp VARCHAR, sl DOUBLE, tien DOUBLE,
+            khach VARCHAR, pay DOUBLE, credit BOOLEAN
+        )
+        """
+    )
+    db.executemany(
+        "INSERT INTO sales_raw VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        [
+            ("O1", dt.date(2026, 4, 1), "Máy A", 1.0, 1000000.0, "Anh An", 600000.0, True),
+            ("O2", dt.date(2026, 4, 2), "Máy B", 1.0, 2000000.0, "Chị Bình", 2000000.0, False),
+            ("O3", dt.date(2026, 4, 3), "Máy C", 1.0, 1500000.0, "Anh Cường", 1500000.0, False),
+        ],
+    )
+
+    view_sql = """
+    SELECT
+        oid AS order_id,
+        ngay AS order_date,
+        CAST(ngay AS TIMESTAMP) AS order_ts,
+        NULL::VARCHAR AS product_code,
+        NULL::VARCHAR AS product_group,
+        sp AS product_name,
+        sl AS qty,
+        'cái' AS unit,
+        tien AS amount,
+        NULL::VARCHAR AS customer_id,
+        khach AS customer_name,
+        NULL::VARCHAR AS staff,
+        NULL::VARCHAR AS channel,
+        NULL::VARCHAR AS payment,
+        FALSE AS is_cancelled,
+        FALSE AS is_returned,
+        'item' AS line_kind
+    FROM sales_raw
+    """
+    real_vbuild = views.build
+    v_calls = {"n": 0}
+
+    def counted_vbuild(conn, s, prefix="v_"):
+        v_calls["n"] += 1
+        return real_vbuild(conn, s, prefix=prefix)
+
+    monkeypatch.setattr(views, "build", counted_vbuild)
+    fenced_view = f"```sql\n{view_sql.strip()}\n```"
+    drafts = [
+        fenced_view,
+        f"<think>reasoning</think>\n{fenced_view}",
+        f"  ```sql\n  {view_sql.strip()}  \n```  ",
+        fenced_view,
+    ]
+    res = views.check(db, drafts)
+    assert len(res) == 4
+    assert all(fp is not None for fp, _ in res)
+    assert v_calls["n"] == 1
+
+    best_sql, n_agree = views.pick_soft(db, drafts)
+    assert best_sql is not None and n_agree == 4
+    assert v_calls["n"] == 3
+
+    orders_sql = """
+    SELECT
+        oid AS order_id,
+        ngay AS order_date,
+        NULL::VARCHAR AS customer_id,
+        khach AS customer_name,
+        tien AS total_due,
+        FALSE AS is_cancelled,
+        NOT credit AS no_debt,
+        credit AS is_credit
+    FROM sales_raw
+    """
+    pays_sql = """
+    SELECT
+        oid AS order_id,
+        ngay AS pay_date,
+        pay AS amount
+    FROM sales_raw
+    WHERE pay > 0
+    """
+    real_dbuild = debts.build
+    d_calls = {"n": 0}
+
+    def counted_dbuild(conn, sqls, prefix="v_"):
+        d_calls["n"] += 1
+        return real_dbuild(conn, sqls, prefix=prefix)
+
+    monkeypatch.setattr(debts, "build", counted_dbuild)
+    fenced_debt = f"```sql\n{orders_sql.strip()}\n```\n```sql\n{pays_sql.strip()}\n```"
+    debt_drafts = [fenced_debt, f"<think>ok</think>\n{fenced_debt}", f"  {fenced_debt}  "]
+    d_res = debts.check(db, debt_drafts, allow_none=True)
+    assert len(d_res) == 3
+    assert all(fp is not None for fp, _ in d_res)
+    assert d_calls["n"] == 1
+
+    # Verify _timed_run interrupts runaway DuckDB queries cleanly and cleans up temp tables
+    real_vbuild(db, view_sql, prefix="v_")
+
+    def runaway_view():
+        db.execute("CREATE OR REPLACE TABLE _cand_sales_all AS SELECT 1 AS x")
+        db.execute("SELECT COUNT(*) FROM range(50000) a, range(50000) b").fetchall()
+
+    with pytest.raises((TimeoutError, duckdb.InterruptException)):
+        views._timed_run(db, runaway_view, timeout=0.05, cleanup_prefix="_cand_")
+
+    leaked_v = [r[0] for r in db.execute("SELECT table_name FROM duckdb_tables() WHERE table_name LIKE '_cand_%'").fetchall()]
+    assert leaked_v == []
+    assert db.execute("SELECT 42").fetchone() == (42,)
+
+    def runaway_debt():
+        db.execute("CREATE OR REPLACE TABLE _cand_debt_orders_raw AS SELECT 1 AS x")
+        db.execute("SELECT COUNT(*) FROM range(50000) a, range(50000) b").fetchall()
+
+    with pytest.raises((TimeoutError, duckdb.InterruptException)):
+        debts._timed_run(db, runaway_debt, timeout=0.05, cleanup_prefix="_cand_debt_")
+
+    leaked_d = [r[0] for r in db.execute("SELECT table_name FROM duckdb_tables() WHERE table_name LIKE '_cand_debt_%'").fetchall()]
+    assert leaked_d == []
+    assert db.execute("SELECT 99").fetchone() == (99,)
+    db.close()
+
