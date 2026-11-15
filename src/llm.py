@@ -3,17 +3,19 @@ import os
 
 
 class Engine:
-    def __init__(self, model, *, tp=1, gpu_mem=0.9, context=16384, seed=0, quant=None, lora=None, enforce_eager=True, engine_kwargs=None):
+    def __init__(self, model, *, tp=1, gpu_mem=0.9, context=32768, seed=0, quant=None, lora=None, enforce_eager=False, engine_kwargs=None):
         # Guarantee spawn method for CUDA multiprocessing safety
         os.environ.setdefault("VLLM_WORKER_MULTIPROC_METHOD", "spawn")
+        os.environ.setdefault("VLLM_USE_FLASHINFER_SAMPLER", "0")
 
         from vllm import LLM, SamplingParams
         from vllm.lora.request import LoRARequest
 
         self.SamplingParams = SamplingParams
         kwargs = dict(engine_kwargs or {})
-        if enforce_eager:
+        if enforce_eager and "enforce_eager" not in kwargs:
             kwargs["enforce_eager"] = True
+        kwargs.setdefault("language_model_only", True)
 
         self.llm = LLM(
             model=model,

@@ -4,7 +4,9 @@ import json
 import unicodedata
 from collections import Counter, defaultdict
 
+from .hints import PERCENT_CUE
 from .sqlexec import DEBT_CALL, parse
+from .utils import norm
 
 
 def top_votes(checked):
@@ -38,7 +40,7 @@ def debt_pool(texts, start, debt_q=False):
     return list(range(len(texts)))
 
 
-def vote(preds, k):
+def vote(preds, k, question=""):
     dump = lambda p: json.dumps(p, ensure_ascii=False, default=str, sort_keys=True)
     groups = defaultdict(list)
     for p in preds:
@@ -48,7 +50,13 @@ def vote(preds, k):
         return {"type": "abstain"}, 0.0
     best = max(groups.values(), key=len)
     types = Counter(p["type"] for p in best)
-    kind = "percent" if types["percent"] and types["percent"] >= types["number"] else max(types, key=types.get)
+    has_pct = bool(PERCENT_CUE.search(question) or PERCENT_CUE.search(norm(question))) if question else True
+    if types["percent"] and types["number"] and types["percent"] == types["number"]:
+        kind = "percent" if has_pct else "number"
+    elif has_pct and types["percent"] and types["percent"] >= types["number"]:
+        kind = "percent"
+    else:
+        kind = max(types, key=types.get)
     pick = Counter(dump(p) for p in best if p["type"] == kind).most_common(1)[0][0]
     return json.loads(pick), len(best) / k
 
@@ -70,6 +78,6 @@ def decide(ans, conf, threshold):
 def final_answer(ans, conf, threshold, out_of_range=False, answer_unanswerable=False):
     r = ({"type": "unanswerable", "reason": "period outside the shop's data dates"} if out_of_range
          else ans if decide(ans, conf, threshold) else {"type": "abstain"})
-    if answer_unanswerable and not out_of_range and ans.get("type") == "unanswerable" and conf >= threshold:
+    if answer_unanswerable and not out_of_range and ans.get("type") == "unanswerable" and conf >= max(threshold, 0.70):
         r = ans
     return r

@@ -18,25 +18,30 @@ _MAX_MULTI_DATE_RATE = 0.02   # max share of order_ids spanning multiple dates
 _MAX_ADJ_AS_ITEM_RATE = 0.005 # max share of valid 'adjust' lines carrying an item name
 _MAX_WALKIN_RATE = 0.05       # a customer owning >5% of orders and 10x any other → walk-in label
 _MAX_ORPHAN_PAY_RATE = 0.05   # max share of payments with no matching order
+_WALKIN_EXACT = (
+    "khách lẻ", "khach le", "khách vãng lai", "khach vang lai",
+    "vãng lai", "vang lai", "walk-in", "walk in", "kl", "lẻ",
+)
+_WALKIN_KEYS = ("khachle", "khachvanglai", "vanglai", "walkin", "kl")
 
 VIEW_SYSTEM = """You map ONE shop's raw tables (DuckDB) to a canonical sales table. Read README, SCHEMA and RULEBOOK carefully: they say which table holds the sales, which column is the order id, the date, the quantity, the line amount, the status.
 Write ONE read-only DuckDB SELECT (WITH allowed) returning one row per sold line (one row per order or ticket if the shop records no lines), with exactly these columns:
-  order_id      the order / invoice / ticket id (all lines of one order share it; one id = one order in the whole data: when the id is a running number that restarts per day/sheet/file, combine it with the date, e.g. strftime(date, '%Y%m%d') || '-' || id)
+  order_id      the order / invoice / ticket id (all lines of one order share it; one id = one order in the whole data: when the id/STT already has thousands of distinct values across the workbook because each order spans multiple item lines, keep it as CAST(TRY_CAST(id AS BIGINT) AS VARCHAR) and do NOT prepend the date/sheet; only combine with the date, e.g. strftime(date, '%Y-%m-%d') || '-' || CAST(id AS VARCHAR), when the running id actually restarts per day/month so distinct id count is much smaller than total orders)
   order_date    DATE the order was placed (rulebook: the order date decides the period)
-  order_ts      TIMESTAMP of the order, NULL if no time of day is recorded
+  order_ts      TIMESTAMP of the order (if date and time of day are in separate columns, combine them into one TIMESTAMP, e.g. CAST(date_col AS DATE) + TRY_CAST(trim(time_col) AS TIME)), NULL if no time of day is recorded
   product_code  item code of the line, NULL if none
   product_group product group / category of the item (nhóm hàng, loại, danh mục) from the line or the catalog, NULL if none
-  product_name  item / service name of the line (full name from a product catalog when the line only has a code or abbreviation), NULL if none
-  qty           quantity sold on the line in the item's BASE UNIT (đơn vị cơ bản): a column already holding the converted quantity if the line table has one, otherwise the recorded quantity times the factor for the line's unit from the conversion table, catalog or README; an item with one unit keeps the recorded quantity
-  unit          base unit of qty, NULL if none
+  product_name  item / service name of the line (full name in its original case from a product catalog when the line only has a code or abbreviation; never lowercase), NULL if none
+  qty           quantity sold on the line in the item's BASE UNIT (đơn vị cơ bản): a column already holding the converted quantity if the line table has one, otherwise the recorded quantity times the factor for the line's unit from the conversion table, catalog or README (matching on BOTH the item and the line's recorded unit, times 1 when already in the base unit); for text conversion strings like '1 thùng = 24 gói' use the 1-line DuckDB expression COALESCE(TRY_CAST(regexp_extract(lower(conv_col), '1\\s+' || lower(trim(CAST(line_unit AS VARCHAR))) || '\\s*=\\s*([0-9.]+)', 1) AS DOUBLE), 1) instead of long CASE chains; when joining a conversion table (danhmuc), ONLY multiply by the factor when the line's sold unit matches the pack/large unit (Loại ĐV) and differs from the base unit (ĐV gốc); an item with one unit keeps the recorded quantity
+  unit          base unit of qty (use the catalog/conversion base unit whenever qty is in base units — NEVER copy a large sale unit like 'thùng' alongside an already-converted base qty), NULL if none
   amount        line revenue in VND after line-level discounts, before order-level vouchers, without VAT/shipping
   customer_id   customer code / member card id when the shop records one (mã khách, mã thẻ ...), NULL otherwise and for walk-ins
-  customer_name customer name; NULL for walk-in customers (khách lẻ, kl, lẻ, vãng lai, blank), matched in any case/spacing: lower(trim(x)) IN ('khách lẻ', ...)
-  staff, channel, payment   NULL when the shop does not record them
+  customer_name customer name; NULL for walk-in customers (khách lẻ, kl, lẻ, vãng lai, blank) — set BOTH customer_id AND customer_name to NULL for every walk-in spelling, comparing lower(trim(x)) IN ('khách lẻ', 'khach le', 'kl', 'lẻ', ...)
+  staff, channel, payment   NULL when the shop does not record them, otherwise ALWAYS map every recorded column (never leave NULL if present); when a staff/mechanic lookup table exists (e.g. DanhSachTho, NhanVien) and the log records short nicknames ('Đạt', 'A.Đạt', 'a Phúc'), LEFT JOIN the lookup table matching lower(regexp_extract(trim(col), '[^.\\s]+$')) = lower(regexp_extract(trim(full_name), '[^.\\s]+$')) and output COALESCE(lookup.full_name, trim(col)) as staff
   is_cancelled  BOOLEAN, this line/order is cancelled per the rulebook (hủy/huỷ, không giao được ...)
   is_returned   BOOLEAN, this line/order is returned per the rulebook (trả hàng, đổi trả, hoàn, khách trả lại ..., also partial)
   line_kind     'item' (goods), 'service' (a fee line the rulebook counts in revenue, e.g. labour, service charge / phí phục vụ) or 'adjust' (voucher, points, discount line, shipping fee and other lines the rulebook keeps out of revenue); decide each fee by the rulebook, not by its name
-Rules: use only tables/columns listed in SCHEMA, always double-quoted. Join header and line tables only on the order id. Join a catalog on every way a line can name the item, since one book often mixes them: its code or abbreviation, and its full name, compared as lower(trim(regexp_replace(x, '\\s+', ' ', 'g'))), never duplicating lines, and keep the line's own name/code when the catalog has no match: coalesce(catalog name, line name). A name written with a placeholder in the README ('Dùng <n> điểm') is a pattern: match it with LIKE ('Dùng % điểm'), never literally. Read status from the status column, or from a note column when there is none; check every listed status VALUE and classify each one. Keep every row: do NOT filter out cancelled, returned or adjust lines; flag them. If the amount is not stored, compute it (qty * unit price - line discount).
+Rules: use only tables/columns listed in SCHEMA, always double-quoted; keep the query flat (a single SELECT from the sales table with LEFT JOINs and at most one small CTE for deduplicating a conversion or catalog table — do NOT chain multiple CTEs renaming columns). Join header and line tables only on the order id. Filter out blank continuation or total/summary rows where the item column (Tên hàng, Mặt hàng, Nội dung) is NULL. Join ALL catalog and customer rows (never filter active-only flags like 'Đang kinh doanh' or 'Trạng thái' in the catalog CTE — discontinued items still need their catalog code, group, name and base unit) on every way a line can name the item, since one book often mixes them: its code or abbreviation, and its full name, compared as lower(trim(regexp_replace(x, '\\s+', ' ', 'g'))), never duplicating lines, and keep the line's own name/code when the catalog has no match: coalesce(catalog name, line name). Deduplicate any unit-conversion table to one unique row per (item, unit) and join it on BOTH the item and the line's recorded unit (lower(trim(unit))) so multi-unit items never duplicate lines. A name written with a placeholder in the README ('Dùng <n> điểm') is a pattern: match it with LIKE ('Dùng % điểm'), never literally. Read status from the status column, or from a note column when there is none; check every listed status VALUE and classify each one. Keep every row: do NOT filter out cancelled, returned or adjust lines; flag them. If the amount is not stored, compute it (qty * unit price - line discount).
 Think briefly, then answer with the SQL in one ```sql``` block."""
 
 COLS = """CAST(order_id AS VARCHAR) AS order_id, CAST(order_date AS DATE) AS order_date, CAST(order_ts AS TIMESTAMP) AS order_ts,
@@ -72,7 +77,10 @@ def qty_test(db, prefix):
 
 
 def parse_select(text):
-    text = text.split("</think>")[-1]
+    if "</think>" in text:
+        text = text.split("</think>")[-1]
+    elif "<think>" in text:
+        raise ValueError("thought cut off before closing </think>")
     s = re.findall(r"```(?:sql)?\s*(.*?)```", text, re.S)
     sql = s[-1].strip().rstrip(";") if s else ""
     if not re.match(r"(?is)\s*(with|select)\b", sql) or re.search(r"(?i)\b(insert|update|delete|create|drop|alter|copy|attach|detach|install|load|pragma|export|import|read_csv|read_parquet|read_json|read_blob|parquet_scan|scan_csv|glob)\b", sql):
@@ -82,11 +90,49 @@ def parse_select(text):
 
 def build(db, sql, prefix="v_"):
     """Materialize the four canonical tables from the model's SELECT."""
+    walkin_sql = ", ".join(f"'{w}'" for w in _WALKIN_EXACT)
+    key_sql = ", ".join(f"'{k}'" for k in _WALKIN_KEYS)
     db.execute(f"""CREATE OR REPLACE TABLE {prefix}sales_all AS
         WITH src AS ({sql}), t0 AS (SELECT {COLS} FROM src),
-        t1 AS (SELECT * REPLACE (coalesce(customer_id, nullif(regexp_replace(replace(strip_accents(lower(customer_name)), 'đ', 'd'), '[^a-z0-9]', '', 'g'), '')) AS customer_id) FROM t0),
-        t AS (SELECT * EXCLUDE (customer_id, customer_name), customer_id AS customer_key,
-              CASE WHEN customer_id IS NOT NULL THEN mode(customer_name) OVER (PARTITION BY customer_id) END AS customer_name FROM t1)
+        t1 AS (SELECT * REPLACE (
+            coalesce(
+                CASE
+                    WHEN lower(trim(customer_id)) = lower(trim(customer_name))
+                         OR lower(trim(customer_id)) IN ({walkin_sql})
+                         OR regexp_replace(replace(strip_accents(lower(customer_id)), 'đ', 'd'), '[^a-z0-9]', '', 'g') IN ({key_sql})
+                    THEN NULL
+                    ELSE customer_id
+                END,
+                nullif(regexp_replace(replace(strip_accents(lower(regexp_replace(customer_name, '[+]?[0-9][0-9[:space:].()-]{{7,}}[0-9]', '', 'g'))), 'đ', 'd'), '[^a-z0-9]', '', 'g'), ''),
+                nullif(regexp_replace(replace(strip_accents(lower(customer_name)), 'đ', 'd'), '[^a-z0-9]', '', 'g'), '')
+            ) AS customer_id,
+            CASE
+                WHEN line_kind = 'item' AND (
+                    (amount < 0 AND product_group IS NULL AND NOT line_cancelled AND NOT line_returned)
+                    OR regexp_matches(
+                        lower(trim(coalesce(product_name, ''))),
+                        '^(voucher|chiết khấu|chiet khau|giảm giá|giam gia|phí ship|phi ship|phí giao hàng|phi giao hang|dùng [0-9]+ điểm|dung [0-9]+ diem|đổi điểm|doi diem)$'
+                    )
+                )
+                THEN 'adjust'
+                ELSE line_kind
+            END AS line_kind
+        ) FROM t0),
+        t1b AS (SELECT *,
+                nullif(lower(regexp_extract(trim(staff), '[^.[:space:]]+$')), '') AS _staff_tok,
+                regexp_replace(lower(trim(coalesce(staff, ''))), '^(?:a\\.?\\s*|anh\\s+|ch[iị]\\s+|c\\.?\\s*)', '') AS _staff_bare
+                FROM t1),
+        t AS (SELECT * EXCLUDE (customer_id, customer_name, _staff_tok, _staff_bare) REPLACE (
+                  CASE
+                      WHEN _staff_tok IS NOT NULL
+                           AND min(trim(staff)) FILTER (WHERE strpos(_staff_bare, ' ') > 0) OVER (PARTITION BY _staff_tok)
+                             = max(trim(staff)) FILTER (WHERE strpos(_staff_bare, ' ') > 0) OVER (PARTITION BY _staff_tok)
+                      THEN coalesce(max(trim(staff)) FILTER (WHERE strpos(_staff_bare, ' ') > 0) OVER (PARTITION BY _staff_tok), staff)
+                      ELSE staff
+                  END AS staff
+              ),
+              customer_id AS customer_key,
+              CASE WHEN customer_id IS NOT NULL THEN mode(customer_name) OVER (PARTITION BY customer_id) END AS customer_name FROM t1b)
         SELECT *, bool_or(line_cancelled) OVER w AS is_cancelled, bool_or(line_returned) OVER w AS is_returned,
                NOT bool_or(line_cancelled OR line_returned) OVER w AS is_valid
         FROM t WINDOW w AS (PARTITION BY order_id)""")
@@ -101,15 +147,15 @@ def build(db, sql, prefix="v_"):
         round(sum(amount) FILTER (WHERE is_valid AND {REV})), count(DISTINCT order_id) FILTER (WHERE is_cancelled),
         count(DISTINCT order_id) FILTER (WHERE is_returned), avg(CAST(order_date IS NOT NULL AS INT)),
         count(*) FILTER (WHERE line_kind IS NULL OR line_kind NOT IN ('item', 'service', 'adjust')) FROM {prefix}sales_all""").fetchone()
-    if not rows or not rev or rev <= 0 or dated < _MIN_DATED_RATE or bad:
-        raise ValueError(f"unusable view: rows={rows} revenue={rev} share of rows with order_date={dated:.2f} rows with invalid line_kind={bad}")
+    if not rows or not rev or rev <= 0 or (dated or 0) < _MIN_DATED_RATE or bad:
+        raise ValueError(f"unusable view: rows={rows} revenue={rev} share of rows with order_date={(dated or 0):.2f} rows with invalid line_kind={bad}")
     dup = rows - db.execute(f"SELECT count(*) FROM (SELECT DISTINCT * FROM {prefix}sales_all)").fetchone()[0]
     if dup > _MAX_DUP_RATE * rows:
         raise ValueError(f"{dup} lines are exact copies: a join duplicates lines; join each lookup table on a unique key (one row per key)")
     nul = db.execute(f"SELECT avg(CAST(product_name IS NULL AS INT)) FROM {prefix}sales_all WHERE line_kind = 'item'").fetchone()[0] or 0
     if _MAX_NULL_PRODUCT_RATE < nul < 1:
         raise ValueError(f"product_name is NULL on {nul:.0%} of item lines: keep the line's own name when the catalog has no match")
-    multi = db.execute(f"SELECT avg(CAST(n > 1 AS INT)) FROM (SELECT count(DISTINCT order_date) AS n FROM {prefix}sales_all GROUP BY order_id)").fetchone()[0]
+    multi = db.execute(f"SELECT avg(CAST(n > 1 AS INT)) FROM (SELECT count(DISTINCT order_date) AS n FROM {prefix}sales_all GROUP BY order_id)").fetchone()[0] or 0
     if multi > _MAX_MULTI_DATE_RATE:
         raise ValueError(f"order_id is not unique per order: {multi:.0%} of order_ids span several dates; build a unique id")
     adj = db.execute(f"""SELECT count(*) FROM {prefix}sales_all WHERE is_valid AND line_kind = 'adjust'
@@ -117,12 +163,23 @@ def build(db, sql, prefix="v_"):
     if adj > _MAX_ADJ_AS_ITEM_RATE * rows:
         raise ValueError(f"{adj} lines of valid orders are 'adjust' but carry a product name that is sold as an item: "
                          "adjust is only for voucher / points / order-discount / non-revenue fee lines, a discounted product line is an item")
+    wk = db.execute(f"""SELECT coalesce(any_value(customer_name), any_value(customer_key)), count(*) AS n
+        FROM {prefix}orders
+        WHERE lower(trim(customer_name)) IN ({walkin_sql}) OR customer_key IN ({key_sql})""").fetchone()
+    if wk and wk[1]:
+        raise ValueError(f"walk-in label '{wk[0]}' was left non-NULL on {wk[1]} valid orders: "
+                         "map every walk-in spelling (khách lẻ, kl, lẻ, vãng lai, blank) to NULL in BOTH customer_id AND customer_name, comparing lower(trim(name))")
     top = db.execute(f"""SELECT any_value(customer_name), count(*) AS n FROM {prefix}orders WHERE customer_key IS NOT NULL
-        GROUP BY customer_key ORDER BY n DESC LIMIT 2""").fetchall()
+        GROUP BY customer_key ORDER BY n DESC LIMIT 10""").fetchall()
     nord = db.execute(f"SELECT count(*) FROM {prefix}orders").fetchone()[0]
-    if top and top[0][1] > _MAX_WALKIN_RATE * nord and top[0][1] > 10 * (top[1][1] if len(top) > 1 else 0):
-        raise ValueError(f"customer_name '{top[0][0]}' is on {top[0][1] / nord:.0%} of valid orders, over 10x any other customer: that is the walk-in label; "
-                         "map every spelling of it to NULL, comparing lower(trim(name))")
+    ncust = db.execute(f"SELECT count(DISTINCT customer_key) FROM {prefix}orders WHERE customer_key IS NOT NULL").fetchone()[0]
+    for i in range(min(3, len(top))):
+        if top[i][1] > _MAX_WALKIN_RATE * nord and (i == 0 or ncust >= 10):
+            nxt = top[i + 1][1] if i + 1 < len(top) else 0
+            if top[i][1] > 10 * nxt:
+                names = ", ".join(f"'{n}'" for n, _ in top[: i + 1] if n)
+                raise ValueError(f"customer_name {names} owns over 10x as many orders as typical customers: that is a walk-in label; "
+                                 "map every spelling of it to NULL in BOTH customer_id AND customer_name, comparing lower(trim(name))")
     return rows, orders, rev, ncan, nret
 
 
@@ -161,7 +218,9 @@ def catalog_test(db, prefix):
     nul = db.execute(f"SELECT avg(CAST(product_group IS NULL AS INT)) FROM {prefix}sales_all WHERE line_kind = 'item'").fetchone()[0] or 0
     if 0.02 < nul < 1:
         raise ValueError(f"product_group is NULL on {nul:.0%} of item lines while the other lines have one: those lines did not match the "
-                         "catalog; match it on every way a line names the item (code or abbreviation, and full name)" + missed_names(db, prefix, "product_group IS NULL"))
+                         "catalog; match it on every way a line names the item (code or abbreviation, and full name); "
+                         "if the missed lines are voucher, points ('Dùng ... điểm'), discount or shipping lines, set their line_kind to 'adjust' (using LIKE for patterns)"
+                         + missed_names(db, prefix, "product_group IS NULL"))
 
 
 def read_tables(db, sql):
@@ -174,13 +233,21 @@ def time_test(db, prefix, sql):
     if not n or timed >= 0.05 * n:
         return
     for t in read_tables(db, sql):
-        for c, ty in db.execute(f"SELECT column_name, data_type FROM information_schema.columns WHERE table_name = '{t}'").fetchall():
+        for c, ty in db.execute("SELECT column_name, data_type FROM information_schema.columns WHERE table_name = ?", [t]).fetchall():
+            if c.startswith("_"):
+                continue
             ty = ty.upper()
             try:
                 if "TIMESTAMP" in ty:
                     k, m = db.execute(f"""SELECT count(*) FILTER (WHERE CAST("{c}" AS TIME) <> TIME '00:00:00'), count("{c}") FROM "{t}" """).fetchone()
                 elif ty == "TIME":
-                    k, m = db.execute(f"""SELECT count("{c}"), count(*) FROM "{t}" """).fetchone()
+                    k, m = db.execute(f"""SELECT count(*) FILTER (WHERE "{c}" <> TIME '00:00:00'), count("{c}") FROM "{t}" """).fetchone()
+                elif "CHAR" in ty or ty == "TEXT":
+                    k, m = db.execute(
+                        f"""SELECT count(*) FILTER (WHERE regexp_matches(trim("{c}"), '^\\d{{1,2}}:\\d{{2}}(:\\d{{2}}(\\.\\d+)?)?$')
+                                AND TRY_CAST(trim("{c}") AS TIME) IS NOT NULL AND TRY_CAST(trim("{c}") AS TIME) <> TIME '00:00:00'),
+                            count("{c}") FROM "{t}" """
+                    ).fetchone()
                 else:
                     continue
             except Exception:
@@ -203,11 +270,37 @@ def split_test(db, prefix):
                          "Multiply by a unit's factor only the lines recorded in that unit (match the conversion table on the item AND on the line's unit), times 1 for lines already in the base unit")
 
 
+def unit_test(db, prefix):
+    rows = db.execute(f"""WITH t AS (SELECT product_name p, lower(trim(unit)) u, SUM(amount) / NULLIF(SUM(qty), 0) price FROM {prefix}sales_all
+        WHERE line_kind = 'item' AND qty > 0 AND amount > 0 AND product_name IS NOT NULL AND unit IS NOT NULL GROUP BY 1, 2 HAVING COUNT(*) >= 3)
+        SELECT p, MAX(price) / MIN(price) r FROM t WHERE price > 0 GROUP BY p HAVING COUNT(*) >= 2 ORDER BY r""").fetchall()
+    if len(rows) >= 2 and rows[len(rows) // 2][1] < 1.2:
+        med, p = rows[len(rows) // 2][1], rows[-1][0]
+        raise ValueError(f"on {len(rows)} items (e.g. '{p}'), different units in 'unit' have nearly the same price per qty ({med:.2f}x): "
+                         "qty is already in ONE base unit, so 'unit' must also be the catalog/conversion base unit (never the raw line's large unit)")
+
+
+def meta_col_test(db, prefix, sql):
+    n, staff_cnt = db.execute(f"SELECT count(*), count(staff) FROM {prefix}sales_all").fetchone()
+    if not n or staff_cnt:
+        return
+    for t in read_tables(db, sql):
+        for c, ty in db.execute("SELECT column_name, data_type FROM information_schema.columns WHERE table_name = ?", [t]).fetchall():
+            if c.startswith("_"):
+                continue
+            if re.search(r"(?i)^(nhân viên|nhan vien|nhân viên bán|nhan vien ban|mã nv|ma nv|tên nv|ten nv|thợ|tho|người bán|nguoi ban|thu ngân|thu ngan)$", c.strip()):
+                m = db.execute(f'SELECT count("{c}") FROM "{t}"').fetchone()[0]
+                if m:
+                    raise ValueError(f'staff is NULL on all lines, but "{t}"."{c}" records the staff/worker: map it to staff')
+
+
 def tests(db, prefix, sql):
     catalog_test(db, prefix)
     time_test(db, prefix, sql)
+    meta_col_test(db, prefix, sql)
     split_test(db, prefix)
     qty_test(db, prefix)
+    unit_test(db, prefix)
 
 
 def check(db, texts):
@@ -230,10 +323,35 @@ def check(db, texts):
 
 
 def qty_by_price(sql):
-    return f"""WITH _b AS ({sql}),
-_p AS (SELECT product_name AS n, lower(trim(unit)) AS u, median(amount / qty) AS pr FROM _b WHERE qty > 0 AND amount > 0 AND product_name IS NOT NULL GROUP BY 1, 2),
-_k AS (SELECT n, u, greatest(1, round(pr / min(pr) OVER (PARTITION BY n))) AS k FROM _p)
-SELECT _b.* REPLACE (_b.qty * coalesce(_k.k, 1) AS qty) FROM _b LEFT JOIN _k ON _b.product_name = _k.n AND lower(trim(_b.unit)) = _k.u"""
+    return f"""WITH _qbp_b AS ({sql}),
+_qbp_p AS (SELECT product_name AS n, lower(trim(unit)) AS u, median(TRY_CAST(amount AS DOUBLE) / TRY_CAST(qty AS DOUBLE)) AS pr
+           FROM _qbp_b WHERE TRY_CAST(qty AS DOUBLE) > 0 AND TRY_CAST(amount AS DOUBLE) > 0 AND product_name IS NOT NULL GROUP BY 1, 2),
+_qbp_k AS (SELECT n, u, greatest(1, round(pr / min(pr) OVER (PARTITION BY n))) AS k FROM _qbp_p),
+_qbp_u AS (SELECT _qbp_b.* REPLACE (CASE WHEN _qbp_b.qty IS NOT NULL THEN TRY_CAST(_qbp_b.qty AS DOUBLE) * coalesce(_qbp_k.k, 1) END AS qty)
+           FROM _qbp_b LEFT JOIN _qbp_k ON _qbp_b.product_name = _qbp_k.n AND lower(trim(_qbp_b.unit)) = _qbp_k.u),
+_qbp_base AS (SELECT product_name AS n,
+       quantile_cont(TRY_CAST(amount AS DOUBLE) / TRY_CAST(qty AS DOUBLE), 0.2) AS base_p,
+       quantile_cont(TRY_CAST(amount AS DOUBLE) / TRY_CAST(qty AS DOUBLE), 0.1) AS p10,
+       quantile_cont(TRY_CAST(amount AS DOUBLE) / TRY_CAST(qty AS DOUBLE), 0.35) AS p35,
+       quantile_cont(TRY_CAST(amount AS DOUBLE) / TRY_CAST(qty AS DOUBLE), 0.98) AS p98
+       FROM _qbp_u WHERE TRY_CAST(qty AS DOUBLE) > 0 AND TRY_CAST(amount AS DOUBLE) > 0 AND product_name IS NOT NULL
+       GROUP BY 1 HAVING count(*) >= 10 AND p98 > 1.8 * p10 AND base_p > 0 AND (p35 - p10) <= 0.20 * base_p),
+_qbp_m AS (SELECT _qbp_u.*, _qbp_base.base_p AS _qbp_base_p,
+       coalesce(quantile_cont(TRY_CAST(_qbp_u.amount AS DOUBLE) / TRY_CAST(_qbp_u.qty AS DOUBLE), 0.2)
+                FILTER (WHERE TRY_CAST(_qbp_u.qty AS DOUBLE) > 0 AND TRY_CAST(_qbp_u.amount AS DOUBLE) > 0
+                        AND (TRY_CAST(_qbp_u.amount AS DOUBLE) / TRY_CAST(_qbp_u.qty AS DOUBLE)) < 1.8 * _qbp_base.base_p)
+                OVER (PARTITION BY _qbp_u.product_name, date_trunc('month', TRY_CAST(_qbp_u.order_date AS DATE))),
+                _qbp_base.base_p) AS _qbp_loc_p
+       FROM _qbp_u LEFT JOIN _qbp_base ON _qbp_u.product_name = _qbp_base.n)
+SELECT _qbp_m.* EXCLUDE (_qbp_base_p, _qbp_loc_p) REPLACE (
+    CASE WHEN _qbp_loc_p IS NOT NULL AND TRY_CAST(qty AS DOUBLE) > 0 AND TRY_CAST(amount AS DOUBLE) > 0
+              AND (TRY_CAST(amount AS DOUBLE) / TRY_CAST(qty AS DOUBLE)) / _qbp_loc_p >= 1.8
+              AND abs((TRY_CAST(amount AS DOUBLE) / TRY_CAST(qty AS DOUBLE)) / _qbp_loc_p
+                      - round((TRY_CAST(amount AS DOUBLE) / TRY_CAST(qty AS DOUBLE)) / _qbp_loc_p))
+                  <= 0.12 * round((TRY_CAST(amount AS DOUBLE) / TRY_CAST(qty AS DOUBLE)) / _qbp_loc_p)
+         THEN TRY_CAST(qty AS DOUBLE) * round((TRY_CAST(amount AS DOUBLE) / TRY_CAST(qty AS DOUBLE)) / _qbp_loc_p)
+         ELSE qty END AS qty)
+FROM _qbp_m"""
 
 
 def _qty_sum(db):
@@ -243,6 +361,25 @@ def _qty_sum(db):
 def _by_qty_vote(sqls, rank):
     votes = Counter(rank[s][0] for s in sqls)
     return max(rank, key=lambda s: (votes[rank[s][0]], *rank[s][1:]))
+
+
+def _soft_score(db, s):
+    passed = 0
+    for fn in (
+        lambda: catalog_test(db, "v_"),
+        lambda: time_test(db, "v_", s),
+        lambda: meta_col_test(db, "v_", s),
+        lambda: split_test(db, "v_"),
+        lambda: qty_test(db, "v_"),
+        lambda: unit_test(db, "v_"),
+    ):
+        try:
+            fn()
+            passed += 1
+        except ValueError:
+            pass
+    filled = db.execute("SELECT count(product_group) + count(product_code) + count(staff) FROM v_sales_all WHERE line_kind = 'item'").fetchone()[0]
+    return passed, filled
 
 
 def pick_soft(db, texts):
@@ -259,16 +396,16 @@ def pick_soft(db, texts):
         db.execute(f"DROP TABLE IF EXISTS _cand_{n}")
     if not fps:
         return None, 0
-    sqls = max(fps.values(), key=len)
-    rank = {}
-    for s in dict.fromkeys(sqls):
-        build(db, s)
-        try:
-            tests(db, "v_", s)
-            ok = 1
-        except ValueError:
-            ok = 0
-        rank[s] = [_qty_sum(db), ok, db.execute("SELECT count(product_group) + count(product_code) FROM v_sales_all WHERE line_kind = 'item'").fetchone()[0]]
+    scores, qsums = {}, {}
+    for grp in fps.values():
+        for s in dict.fromkeys(grp):
+            build(db, s)
+            scores[s] = _soft_score(db, s)
+            qsums[s] = _qty_sum(db)
+    max_n = max(len(g) for g in fps.values())
+    viable = [g for g in fps.values() if len(g) >= (max(2, max_n // 2) if max_n >= 2 else 1)] or list(fps.values())
+    sqls = max(viable, key=lambda g: (max(scores[s][0] for s in g), len(g), max(scores[s][1] for s in g)))
+    rank = {s: [qsums[s], *scores[s]] for s in dict.fromkeys(sqls)}
     best = _by_qty_vote(sqls, rank)
     build(db, best)
     return best, len(sqls)
@@ -298,8 +435,8 @@ def hide_raw(db, meta, sql):
     if not raw:
         return meta, ""
     names = {t["name"] for t in raw}
-    cols = "; ".join(f'"{t["name"]}"(' + ", ".join(f'"{c[0]}"' for c in t["columns"] if c[0] not in ("_sheet", "_source")) + ")" for t in raw)
-    return dict(meta, tables=[t for t in meta["tables"] if t["name"] not in names]), ("\n\nRAW SALES TABLES, only for a column the canonical views do not have (the views already apply the rulebook's status, unit and name rules): " + cols)
+    cols = "; ".join(f'"{t["name"]}"(' + ", ".join(f'"{c[0]}" {c[1]}' for c in t["columns"] if c[0] not in ("_sheet", "_source")) + ")" for t in raw)
+    return dict(meta, tables=[t for t in meta["tables"] if t["name"] not in names]), ("\n\nRAW SALES TABLES (hidden from SCHEMA to prefer canonical views; their extra columns are NOT in v_sales/v_orders — query the raw table directly when needed, excluding cancelled/returned orders): " + cols)
 
 
 def describe(db, sql, n, k):
@@ -309,8 +446,8 @@ def describe(db, sql, n, k):
     empty = [c for c, x in zip(cols, filled) if not x]
     return (f'"v_sales" ({nv} rows) = item/service lines of VALID orders only (not cancelled, no returned line): revenue = SUM(amount), no status filter needed.\n'
             f'"v_orders" ({no} rows) = VALID orders only, one row per order: order_id, order_date, order_ts, customer_key, customer_name, staff, channel, payment, revenue, n_lines.\n'
-            '"v_sales_all" / "v_orders_all" = every line / order with is_cancelled, is_returned, is_valid, line_kind (item|service|adjust).\n'
-            "v_sales columns: order_id, order_date, order_ts, product_code, product_group, product_name, qty, unit, amount, customer_key, customer_name, staff, channel, payment, line_kind. qty is already in base units: for best sellers and quantities sold, use SUM(qty) and do not convert again. "
+            '"v_sales_all" / "v_orders_all" = every line / order with is_cancelled, is_returned, is_valid, line_kind (item|service|adjust) (when querying v_sales_all for adjust lines like shipping fee, voucher or points of valid orders, ALWAYS filter WHERE is_valid).\n'
+            "v_sales columns (ONLY these — never select raw-only columns like cost, notes, vehicle or payment detail from v_sales; query the raw table for those): order_id, order_date, order_ts, product_code, product_group, product_name, qty, unit, amount, customer_key, customer_name, staff, channel, payment, line_kind. qty is already in base units: for best sellers and quantities sold, use SUM(qty) and do not convert again. "
             "A line_kind 'service' line (a fee such as phí phục vụ) counts in revenue but is no item: rank, count or list items WHERE line_kind = 'item'.\n"
             "Customers (rulebook): one customer = one customer_key (the customer code, else the name ignoring case/accents/spaces/punctuation); customer_name = its usual spelling; "
             "both NULL for walk-ins, who are no customer. Count customers with COUNT(DISTINCT customer_key), rank them GROUP BY customer_key and answer with customer_name."

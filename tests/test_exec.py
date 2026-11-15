@@ -68,3 +68,202 @@ def test_sql_denylist_blocks_file_reading():
     assert re.search(DENYLIST, "SELECT * FROM v_sales WHERE amount > 100") is None
 
 
+def test_final_answer_concrete_at_half_and_strict_unanswerable():
+    assert final_answer({"type": "number", "answer": 183804607}, conf=0.50, threshold=0.50) == {
+        "type": "number",
+        "answer": 183804607,
+    }
+    assert final_answer({"type": "unanswerable"}, conf=0.583, threshold=0.50, answer_unanswerable=True) == {
+        "type": "abstain",
+    }
+    assert final_answer({"type": "unanswerable"}, conf=0.75, threshold=0.50, answer_unanswerable=True) == {
+        "type": "unanswerable",
+    }
+
+
+def test_to_answer_rejects_empty_and_null_tables():
+    from src.sqlexec import to_answer
+
+    with pytest.raises(ValueError, match="empty"):
+        to_answer("table", ["col1", "col2"], [])
+    with pytest.raises(ValueError, match="NULL"):
+        to_answer("table", ["col1", "col2"], [["A", None]])
+    assert to_answer("table", ["col1", "col2"], [["A", 100]]) == {
+        "columns": ["col1", "col2"],
+        "rows": [["A", 100]],
+    }
+
+
+def test_debts_draft_unclosed_think_uses_non_prefill_followup():
+    from types import SimpleNamespace
+    import duckdb
+    from src import debts
+
+    con = duckdb.connect()
+    con.execute(
+        "CREATE TABLE raw_orders AS SELECT 'O1' AS order_id, DATE '2026-01-01' AS order_date, "
+        "'C1' AS customer_id, 'Khach A' AS customer_name, 100.0 AS total_due, "
+        "false AS is_cancelled, false AS no_debt, true AS is_credit"
+    )
+    con.execute(
+        "CREATE TABLE raw_payments AS SELECT 'O1' AS order_id, DATE '2026-01-02' AS pay_date, 40.0 AS amount"
+    )
+
+    calls = []
+
+    def fake_chat(chats, params, thinking=False, **kw):
+        calls.append({"chats": chats, "params": params, "thinking": thinking, "kw": kw})
+        if len(calls) == 1:
+            return [SimpleNamespace(outputs=[SimpleNamespace(text="<think>\nStep 1: analyze schema")])]
+        return [
+            SimpleNamespace(
+                outputs=[
+                    SimpleNamespace(
+                        text=(
+                            "```sql\nSELECT order_id, order_date, customer_id, customer_name, "
+                            "total_due, is_cancelled, no_debt, is_credit FROM raw_orders\n```\n"
+                            "```sql\nSELECT order_id, pay_date, amount FROM raw_payments\n```"
+                        )
+                    )
+                ]
+            )
+        ]
+
+    res = debts.draft(
+        fake_chat,
+        lambda **kw: kw,
+        {"shop_a": (con, {"readme": "test"})},
+        "RULE",
+        lambda m: "schema",
+        k=1,
+        think=512,
+        repairs=1,
+        seed=42,
+    )
+
+    assert len(calls) == 2
+    assert calls[0]["thinking"] is True and not calls[0]["kw"].get("prefill")
+    assert calls[1]["thinking"] is False and not calls[1]["kw"].get("prefill")
+    followup_msgs = calls[1]["chats"][0]
+    assert followup_msgs[-2]["role"] == "assistant"
+    assert "<think>" not in followup_msgs[-2]["content"]
+    assert "</think>" not in followup_msgs[-2]["content"]
+    assert followup_msgs[-1]["role"] == "user"
+    texts, checked = res["shop_a"]
+    assert "</think>" in texts[0]
+    fp, sqls = checked[0]
+    assert fp == (1, 100, 1, 40, 1, 100)
+    assert isinstance(sqls, tuple) and len(sqls) == 2
+
+
+def test_vote_number_vs_percent_tiebreak_and_exec_guards():
+    import duckdb
+    from src.sqlexec import execute
+
+    preds = [
+        {"type": "number", "answer": 33},
+        {"type": "percent", "answer": 33},
+    ]
+    assert vote(preds, 2, question="huy bnhiu don")[0]["type"] == "number"
+    assert vote(preds, 2, question="ti le don huy la bao nhieu %")[0]["type"] == "percent"
+
+    con = duckdb.connect()
+    con.execute("CREATE TABLE sotay_chiphi AS SELECT DATE '2026-06-01' AS ngay, 1000 AS tien")
+    with pytest.raises(ValueError, match="percentage"):
+        execute(con, "TYPE: percent\n```sql\nSELECT 1.83\n```", question="Tháng này hủy bao nhiêu đơn?")
+    assert execute(con, "TYPE: percent\n```sql\nSELECT 1.83\n```", question="Tỉ lệ đơn hủy chiếm bao nhiêu %?") == {"type": "percent", "answer": 1.83}
+    with pytest.raises(ValueError, match="expenses"):
+        execute(con, "TYPE: number\n```sql\nSELECT 100 - (SELECT SUM(tien) FROM sotay_chiphi)\n```", question="Tháng 6 lãi gộp bao nhiêu?")
+
+
+def test_debts_pick_clusters_outcome_and_accept_ignores_stray_none():
+    from src import debts
+
+    checked = [
+        ((62839, 1000, 10, 100, 42, 1752626), ("s1a", "p1a")),
+        ((62839, 1000, 10, 100, 42, 1752626), ("s1b", "p1b")),
+        ((62839, 1000, 10, 100, 42, 1752626), ("s1c", "p1c")),
+        ((61282, 990, 10, 100, 42, 1752626), ("s2", "p2")),
+        ("none", None),
+        *[(None, "err")] * 11,
+    ]
+    rep, dn = debts.pick(checked)
+    assert dn == 4 and rep == ("s1a", "p1a")
+    assert debts.accept([fp for fp, _ in checked], dn, 16) is True
+
+    mostly_none = [("none", None)] * 14 + [((10, 100, 1, 10, 1, 50), ("s", "p"))] * 2
+    _, dn2 = debts.pick(mostly_none)
+    assert debts.accept([fp for fp, _ in mostly_none], dn2, 16) is False
+
+
+def test_repair_hint_covers_canonical_views_and_null_exclusions():
+    from src.prompts import repair_hint
+
+    h_binder = repair_hint('Binder Error: Referenced column "Giá vốn lúc bán" not found in FROM clause!')
+    assert "v_sales/v_orders ONLY" in h_binder
+    assert "raw table" in h_binder
+
+    h_zero = repair_hint("expected one cell, got 0 rows")
+    assert "COALESCE" in h_zero
+    assert "abbreviation" in h_zero
+
+
+def test_debts_build_canonicalizes_customer_name_and_repair_disallows_none():
+    import duckdb
+    from types import SimpleNamespace
+    from src import debts
+
+    db = duckdb.connect()
+    db.execute(
+        "CREATE TABLE raw_o AS SELECT * FROM (VALUES "
+        "('O1', DATE '2026-01-01', 'KH0012', 'Từ Giang Khoa 0904364605', 100000.0, false, false, true), "
+        "('O2', DATE '2026-01-02', 'KH0012', 'Từ Giang Khoa', 90000.0, false, false, true), "
+        "('O3', DATE '2026-01-03', 'KH0012', 'Từ Giang Khoa', 57500.0, false, false, true), "
+        "('O4', DATE '2026-01-04', 'Khách lẻ', 'kl', 10000.0, false, true, false)"
+        ") AS t(order_id, order_date, customer_id, customer_name, total_due, is_cancelled, no_debt, is_credit)"
+    )
+    db.execute("CREATE TABLE raw_p AS SELECT 'O1' AS order_id, DATE '2026-01-05' AS pay_date, 50000.0 AS amount")
+    # Include CTE named `src` inside both queries to confirm no CTE collision in debts.build
+    o_sql = "WITH src AS (SELECT * FROM raw_o) SELECT * FROM src"
+    p_sql = "WITH src AS (SELECT * FROM raw_p) SELECT * FROM src"
+    debts.build(db, (o_sql, p_sql))
+
+    rows = db.execute(
+        "SELECT ANY_VALUE(customer_name), ROUND(SUM(debt)) FROM debt_at(DATE '2026-01-05') "
+        "WHERE customer_key IS NOT NULL GROUP BY customer_key"
+    ).fetchall()
+    assert rows == [("Từ Giang Khoa", 197500.0)]
+    names = db.execute("SELECT DISTINCT customer_name FROM v_debt_orders WHERE customer_key = 'KH0012'").fetchall()
+    assert len(names) == 1
+    assert db.execute("SELECT customer_key, customer_name FROM v_debt_orders WHERE order_id = 'O4'").fetchone() == (None, None)
+
+    assert debts.check(db, ["NONE"], allow_none=True)[0] == ("none", None)
+    fp_no, err_no = debts.check(db, ["NONE"], allow_none=False)[0]
+    assert fp_no is None and "not allowed" in err_no
+
+    prompts_seen = []
+
+    def fake_chat(chats, sp, thinking=True):
+        prompts_seen.append(chats[0][-1]["content"])
+        if len(prompts_seen) == 1:
+            return [SimpleNamespace(outputs=[SimpleNamespace(text="bad output")])]
+        return [SimpleNamespace(outputs=[SimpleNamespace(text="NONE")])]
+
+    _, res_checked = debts.draft(
+        fake_chat,
+        lambda **kw: kw,
+        {"shop_b": (db, {"readme": "r"})},
+        "rule",
+        lambda m: "schema",
+        k=1,
+        think=0,
+        repairs=1,
+    )["shop_b"]
+    assert "or NONE" not in prompts_seen[-1]
+    assert res_checked[0][0] is None and "not allowed" in res_checked[0][1]
+    assert "ANY_VALUE(customer_name)" in debts.describe(1, 1)
+    assert "ILIKE" in debts.describe(1, 1)
+
+
+
+

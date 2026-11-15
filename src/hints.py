@@ -14,11 +14,11 @@ def date_anchors(as_of):
     pm_same = pm1.replace(day=min(d.day, pm_end.day))
     nxt = lambda x: x + timedelta(days=1)
     return "\n".join([
-        f"today (hôm nay, bữa nay, hnay) = {d} ({['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][d.weekday()]}); half-open end = {nxt(d)}",
+        f"today (hôm nay, bữa nay, hnay) = {d} ({['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][d.weekday()]}) = [{d}, {nxt(d)})",
         f"the data may go on after today; those later rows have not happened yet (rulebook), so a question naming no period covers the data up to and including today ({d}); a named period keeps its own window; cancel/return status is the order's recorded status",
         f"yesterday (hôm qua, bữa qua, hqua) = {d - timedelta(days=1)} = [{d - timedelta(days=1)}, {d})",
         f"this week (tuần này) = [{mon}, {nxt(d)}); last week (tuần trước, tuần rồi) = [{mon - timedelta(days=7)}, {mon})",
-        f"this month (tháng này) = [{m1}, {nxt(d)}); last month same days = [{pm1}, {nxt(pm_same)}); whole last month = [{pm1}, {m1})",
+        f"this month (tháng này) = [{m1}, {nxt(d)}); last month same days = [{pm1}, {nxt(pm_same)}); whole last month = [{pm1}, {m1}) — compare 'tháng này' vs 'tháng trước' using last month same days [{pm1}, {nxt(pm_same)}) unless 'cả tháng trước / nguyên tháng trước' is asked",
         f"year to date (từ đầu năm) = [{d.replace(month=1, day=1)}, {nxt(d)})",
         *(f"quarters of {y}: " + "; ".join(f"Q{i} (quý {i}) = [{y}-{3*i-2:02d}-01, {y + (i == 4)}-{(3*i+1) % 12 or 12:02d}-01)" for i in range(1, 5))
           for y in (d.year - 1, d.year)),
@@ -26,21 +26,52 @@ def date_anchors(as_of):
     ])
 
 
+def _expand_month_lists(question):
+    """Propagate a shared trailing year across month lists, e.g. 'th7, th8, th9/2025'."""
+    pat = re.compile(
+        r"(?i)\b(th[aá]ng|thg|th|t)\s*(\d{1,2}(?:\s*(?:,|và|&)\s*(?:(?:th[aá]ng|thg|th|t)\s*)?\d{1,2})+)\s*(?:[/-]|năm\s*)(20\d\d|\d\d)\b"
+    )
+
+    def repl(m):
+        prefix, body, yr = m.groups()
+        nums = [int(x) for x in re.findall(r"(?:(?:th[aá]ng|thg|th|t)\s*)?(\d{1,2})", body)]
+        if not nums or not all(1 <= n <= 12 for n in nums):
+            return m.group(0)
+        tag = "T" if prefix.lower() == "t" else "tháng "
+        return ", ".join(f"{tag}{n}/{yr}" for n in nums)
+
+    return pat.sub(repl, question)
+
+
 def period_hints(question, as_of, db=None):
-    d, t, out = date.fromisoformat(as_of), norm(question), []
+    q_exp = _expand_month_lists(question)
+    d, t, out = date.fromisoformat(as_of), norm(q_exp), []
     first = lambda y, m: date(y + (m - 1) // 12, (m - 1) % 12 + 1, 1)
 
     def year_of(m_start):
         return d.year if first(d.year, m_start) <= d else d.year - 1
 
+    # Month ranges, e.g. "T3/2026 tới T5/2026", "từ 02/2025 đến 04/2025", "từ th12/2025 đến th2/2026"
+    for m1, y1, m2, y2 in re.findall(
+        r"(?:^|_)(?:tu_)?(?:(?:thang|thg|th|t)_?)?(\d{1,2})_?(20\d{2})_(?:den|toi|qua)_(?:(?:thang|thg|th|t)_?)?(\d{1,2})_?(20\d{2})(?=_|$)",
+        t,
+    ):
+        m1, y1, m2, y2 = int(m1), int(y1), int(m2), int(y2)
+        if 1 <= m1 <= 12 and 1 <= m2 <= 12 and (y1, m1) <= (y2, m2):
+            out.append(f"từ tháng {m1}/{y1} đến tháng {m2}/{y2} = [{first(y1, m1)}, {first(y2, m2 + 1)})")
+
     for m, y, m2, y2 in re.findall(r"(?:^|_)(?:(?:thang_|thg_?|th_?)(\d{1,2})(?:_nam|_)?_?(\d{4}|\d{2})?|t(\d{1,2})_(\d{4}|\d{2}))(?=_|$)", t):
+        is_t_short = bool(m2)
         m, y = int(m or m2), y or y2
         if 1 <= m <= 12:
             y = (int(y) + (2000 if len(y) == 2 else 0)) if y else year_of(m)
-            out.append(f"tháng {m}/{y} = [{first(y, m)}, {first(y, m + 1)})")
+            if is_t_short:
+                out.append(f"T{m}/{y} (tháng {m}/{y}, KHÔNG phải quý) = [{first(y, m)}, {first(y, m + 1)})")
+            else:
+                out.append(f"tháng {m}/{y} = [{first(y, m)}, {first(y, m + 1)})")
 
-    for mt in re.finditer(r"(?<![\d/.-])(\d{1,2}) ?[/-] ?(20\d\d|\d\d)(?![\d/.-])", question):
-        if re.search(r"(?i)(?:^|\W)(?:qu[yý]|q|th[aá]ng|thg|th|t)\s*$", question[:mt.start()]):
+    for mt in re.finditer(r"(?<![\d/.-])(\d{1,2}) ?[/-] ?(20\d\d|\d\d)(?![\d/.-])", q_exp):
+        if re.search(r"(?i)(?:^|\W)(?:qu[yý]|q|th[aá]ng|thg|th|t)\s*$", q_exp[:mt.start()]):
             continue
         m, y = mt.groups()
         m, yy = int(m), int(y)
@@ -90,6 +121,14 @@ def period_hints(question, as_of, db=None):
         if re.search(r"(?:^|_)truoc(?=_|$)", t[k.end():]):
             out.append(f"{n} ngày ngay trước {x} = [{x - timedelta(days=n)}, {x})")
 
+    for d1, m1, y1, d2, m2, y2 in re.findall(r"(?:^|_)tu_(?:ngay_)?(\d{1,2})_(\d{1,2})_(\d{4})_(?:den|toi)_het_(?:ngay_)?(\d{1,2})_(\d{1,2})_(\d{4})(?=_|$)", t):
+        try:
+            a, b = date(int(y1), int(m1), int(d1)), date(int(y2), int(m2), int(d2))
+            if a <= b:
+                out.append(f"từ {a} đến hết {b} (inclusive) = [{a}, {b + timedelta(days=1)})")
+        except ValueError:
+            pass
+
     return list(dict.fromkeys(out))
 
 
@@ -98,9 +137,18 @@ THRESHOLD = re.compile(r"tro_l|tro_xuong|(?:^|_)(?:tren|duoi|it_nhat|vuot|qua)_\
 PRICE_UP = re.compile(r"(?:^|_)(?:len_gia|tang_gia|doi_gia|len_\d)")
 N_DAYS = re.compile(r"(?:^|_)\d{1,3}_ngay")
 DAY_MONTH = re.compile(r"(?:^|_)\d{1,2}_\d{1,2}(?:_\d{4})?(?=_|$)")
-PROFIT = re.compile(r"(?:^|_)(?:lai_gop|loi_gop|lai_rong|loi_rong|loi_that|lai_that|loi_nhuan|tru_chi_phi)(?:_|$)")
+GROSS_PROFIT = re.compile(r"(?:^|_)(?:lai_gop|loi_gop|loi_nhuan_gop)(?:_|$)")
+NET_PROFIT = re.compile(r"(?:^|_)(?:lai_rong|loi_rong|loi_that|lai_that|tru_chi_phi|loi_nhuan_rong)(?:_|$)")
+PERCENT_CUE = re.compile(r"%|(?:^|_)(?:phan_tr\w*|ti_le|ty_le|ti_trong|ty_trong|ty_suat|ti_suat|chiem|bien_loi|chiet_khau|lai_suat|giam_gia|tang_truong)(?:_|$)")
 TRIPS = re.compile(r"(?:^|_)(?:dot|luot|chuyen)_(?:\w+_)?(?:giao|hang)(?:_|$)|giao_(?:\w+_){0,3}(?:may|bao_nhieu|bn|bnhiu|bao_nhiu)_(?:dot|luot|chuyen)(?:_|$)")
 LOT = re.compile(r"het_han(?:_|$)|han_dung(?!_(?:hom|bua|ngay|ky))|han_su_dung|(?:^|_)hsd(?:_|$)|(?:^|_)lo_(?:hang|ton|thuoc|gan|sap|con|nao|co)(?:_|$)")
+ORDER_PAY = re.compile(r"(?:^|_)(?:khach_phai_tra|khach_tra(?!_(?:hang|lai|ve|sp|do|thuoc))|tien_bot|duoc_bot|thu_(?:mua_|lai_)?may_cu|tro_gia)(?:_|$)")
+PHONE_LINE = re.compile(r"(?:^|_)dong_(?:may|dien_thoai|dt)(?:_|$)")
+WORKER_JOIN = re.compile(r"(?:^|_)(?:hoa_hong|hue_hong|tho)(?:_|$)")
+DUE_DATE_LOG = re.compile(r"(?:^|_)(?:ngay_phai_tra|han_no|han_tra|ban_chiu|qua_han_tra)(?:_|$)")
+EXCLUSION_CUE = re.compile(r"(?:^|_)(?:khong_tinh|ngoai_tru|loai_tru|khong_bao_gom|tru_cac|tru_nhung)(?:_|$)|(?:^|_)tru_.*_(?:ra|nhe)(?:_|$)")
+INSTALLMENT_CUE = re.compile(r"(?:^|_)(?:tra_gop|ky_gop|han_gop|qua_han_gop|so_ky|gop_thang|gop_moi_thang|lich_gop|tra_truoc|khach_gop|no_gop)(?:_|$)")
+REPAIR_TEXT_COL = re.compile(r"(?:^|_)(?:lam_gi|cong_viec|xe|dich_vu|hang_muc|mo_ta)(?:_|$)")
 
 
 def lot_hint(question, meta):
@@ -115,19 +163,63 @@ def lot_hint(question, meta):
             "links in their own subquery GROUP BY lot before joining them to the lot, and keep stock > 0 (and expiry >= today for 'not expired') BEFORE taking MIN(expiry)."]
 
 
-def grain_hints(question):
+def grain_hints(question, meta=None):
     t, out = norm(question), []
     if COUNT_DAYS.search(t) and THRESHOLD.search(t + question):
         out.append("GRAIN: count DAYS, not orders: total the amount per day (GROUP BY the date), then count the days whose daily total meets the condition.")
     if PRICE_UP.search(t) and N_DAYS.search(t) and not DAY_MONTH.search(t):
         out.append("PRICE INCREASE DATE D is not given: in a CTE take D from the price table = the first date the item's price became the new price, "
-                   "higher than its price right before; then compare quantity sold in [D, D + N days) with [D - N days, D).")
-    if PROFIT.search(t):
-        out.append("PROFIT (rulebook): gross profit = revenue of valid sale lines - SUM(quantity in the SALE unit * cost recorded on the sale line), line by line: "
-                   "that cost is per sale unit (the unit of the unit price), so never multiply it by a base-unit quantity (qty of v_sales); "
-                   "net profit / lời thật of a month = its gross profit - SUM of every expense row dated in that month.")
+                   "higher than its price right before; then compare quantity sold in [D, D + INTERVAL 'N days') (strictly N days via INTERVAL, NEVER '1 month') with [D - INTERVAL 'N days', D).")
+    if GROSS_PROFIT.search(t) and not NET_PROFIT.search(t):
+        out.append("GROSS PROFIT (lãi gộp, rulebook): revenue of valid sale lines - SUM(quantity in the SALE unit * cost recorded on the sale line), line by line: "
+                   "that cost is per sale unit (the unit of the unit price), so never multiply it by a base-unit quantity (qty of v_sales). "
+                   "When a raw sale-line table (e.g. chi_tiet_don) stores historical cost per sale unit (e.g. GiaVonLucBan), query that raw line table directly joined ONLY to valid order IDs (e.g. v_orders USING (order_id) or the header table with NOT _huy AND NOT _tra) and compute SUM(line_amount) - SUM(sale_qty * GiaVonLucBan) — NEVER join v_sales to chi_tiet_don on order_id alone (which duplicates multi-line orders) and NEVER multiply v_sales.qty by GiaVonLucBan. "
+                   "Do NOT subtract operating expenses (chi phí) when computing gross profit.")
+    elif NET_PROFIT.search(t) or re.search(r"(?:^|_)loi_nhuan(?:_|$)", t):
+        out.append("NET PROFIT (lãi ròng / lời thật, rulebook): gross profit (revenue minus sale-line COGS) minus SUM(expenses) dated in the period. "
+                   "Compute sales gross profit and SUM(expenses) in SEPARATE scalar subqueries or CTEs — NEVER LEFT JOIN expenses onto daily sales (zero-sale days still have expenses).")
     if TRIPS.search(t):
         out.append("DELIVERY TRIPS (rulebook): each trip (đợt, 'Lượt giao') of each order counts once: COUNT(DISTINCT (order id, trip number)) over the delivery log rows dated in the period.")
+    if ORDER_PAY.search(t):
+        out.append("ORDER PAYABLE GRAIN (rulebook): v_orders.revenue is the sum of line amounts BEFORE order-level discounts (Bớt, Chiết khấu) and trade-ins (Thu máy cũ). "
+                   "When asked how much customers pay ('khách phải trả', 'khách trả', 'trừ tiền bớt', 'trừ thu máy cũ'), NEVER use v_orders.revenue if the raw sales table has a payable column (e.g. \"Khách trả\"): "
+                   "query the raw sales table where NOT _don_huy AND NOT _don_tra (filtering by the order's date <= today/window), deduplicated to 1 row per order (GROUP BY order_id / \"STT\" using MAX(\"Khách trả\")), BEFORE summing or joining companion tables like thumaycu! "
+                   "When querying a trade-in table (thumaycu), join valid non-cancelled orders (v_orders ON CAST(TRY_CAST(\"Trừ vào (STT sổ bán)\" AS BIGINT) AS VARCHAR) = order_id) when the question asks about valid orders or customer spend.")
+    if DUE_DATE_LOG.search(t):
+        out.append("GRAIN: Credit due-date / companion log (Sổ hạn nợ / sohanno): companion tables that only store (Mã đơn hàng, Ngày phải trả) do NOT have order_date or cancelled status and contain future orders beyond today! "
+                   "You MUST JOIN v_orders (or the sales table) ON Mã đơn hàng = order_id and filter order_date <= today AND NOT is_cancelled (and NOT is_returned). "
+                   "Never filter Ngày phải trả <= today unless asked if the due date itself has passed; 'Tới hôm nay ... có mấy đơn ghi ngày phải trả...' filters order_date <= today!")
+    if PHONE_LINE.search(t):
+        out.append("PRODUCT LINE ('dòng máy', rulebook): 'dòng máy' means the phone model line before storage capacity (e.g. REGEXP_REPLACE(product_name, '\\s+\\d+\\s*(?:GB|TB).*$', '', 'i')), excluding accessories ('phụ kiện').")
+    elif meta and (re.search(r"(?:^|_)(?:may|dien_thoai|thiet_bi|model|dong)(?:_|$)", t) or re.search(r"\b[A-Za-z]+\s+\d{1,3}\b", question)):
+        has_dev_acc = any(
+            any("phu_kien" in ckey(str(v)) for v in (c[3] if isinstance(c[3], list) else []))
+            for tab in meta.get("tables", []) for c in tab.get("columns", [])
+        )
+        if has_dev_acc:
+            out.append("DEVICE vs ACCESSORY & EXACT MODEL FILTER: this shop separates main devices from accessories ('Phụ kiện'); when counting/ranking a model family (e.g. 'iPhone 13'), exclude accessory rows and do not mix sibling tiers (Pro, Max, Plus, Mini, Ultra) when a base model is asked.")
+    has_tho_table = bool(meta and any("tho" in ckey(tab.get("name", "")) for tab in meta.get("tables", [])))
+    if WORKER_JOIN.search(t) or (has_tho_table and re.search(r"(?:^|_)(?:ten|nguoi|ai|doanh_thu_theo|hoa_hong|hue_hong|sua|lam)(?:_|$)", t)):
+        out.append("WORKER NAME JOIN & COMMISSION (rulebook): when the repair/transaction log stores short nicknames ('Đạt', 'A.Đạt', 'a Phúc') alongside a staff lookup table (DanhSachTho), "
+                   "join the lookup table matching lower(regexp_extract(trim(log_col), '[^.\\s]+$')) = lower(regexp_extract(trim(full_name), '[^.\\s]+$')) and always output the full name from the lookup table. "
+                   "For 'Bảng hoa hồng thợ' or commission ranking (TYPE: table), return EXACTLY 2 columns: (full_name, ROUND(SUM(amount * rate))) ordered by commission DESC — do NOT include total revenue as a 3rd column unless explicitly requested.")
+    if EXCLUSION_CUE.search(t):
+        out.append("NULL-SAFE EXCLUSION: in SQL, NULL != 'x' and NULL NOT LIKE '%x%' drop rows whose column is NULL. Wrap nullable tag/note columns with COALESCE(col, '') (e.g. replace(strip_accents(lower(COALESCE(col, ''))), 'đ', 'd') NOT LIKE '%...%').")
+    if INSTALLMENT_CUE.search(t) or (meta and "qua_han" in t and any(re.search(r"(?:^|_)(?:so_ky|han_gop|tra_gop|gop_thang)(?:_|$)", ckey(c[0])) for tab in meta.get("tables", []) for c in tab.get("columns", []))):
+        out.append("GRAIN: INSTALLMENT CONTRACTS & SCHEDULES (e.g. sono_tra_gop): in single-sheet installment ledgers mixing contracts and payments, \"Ngày\" is the contract date (copied onto continuation rows), while \"Ngày góp\" is the payment date (which may fall after as_of). Contract fields (\"Giá\", \"Trả trước\", \"Số kỳ\", \"Góp/tháng\", \"Hạn góp (ngày)\") appear only on the contract header row (where \"Giá\" IS NOT NULL), whereas \"Đã góp\" and \"Ngày góp\" appear on both the header and continuation rows (where \"Giá\" is NULL). "
+                   "ALWAYS aggregate per contract GROUP BY \"STT\" (and join v_orders on CAST(TRY_CAST(\"STT\" AS BIGINT) AS VARCHAR) = order_id filtering contract_date <= as_of): "
+                   "contract_date = MIN(TRY_CAST(\"Ngày\" AS DATE)), price = MAX(\"Giá\"), upfront = COALESCE(MAX(\"Trả trước\"), 0), periods = CAST(MAX(\"Số kỳ\") AS INT), monthly = MAX(\"Góp/tháng\"), due_day = CAST(MAX(\"Hạn góp (ngày)\") AS INT), "
+                   "and paid_to_date = COALESCE(SUM(\"Đã góp\") FILTER (WHERE TRY_CAST(COALESCE(\"Ngày góp\", \"Ngày\") AS DATE) <= as_of), 0) — NEVER write row-level SUM(\"Giá\" - \"Trả trước\" - \"Đã góp\") because \"Giá\" is NULL on continuation rows! "
+                   "Total remaining contract debt (including future not-yet-due periods, 'tính cả kỳ chưa tới hạn' / 'kể cả kỳ chưa tới hạn') = GREATEST((price - upfront) - paid_to_date, 0). "
+                   "For overdue schedules, generate period n in 1..periods (LATERAL generate_series(1, CAST(periods AS BIGINT))) with due_date = CAST(date_trunc('month', contract_date) + n * INTERVAL '1 month' + (due_day - 1) * INTERVAL '1 day' AS DATE): "
+                   "period n is unpaid if n * monthly > paid_to_date (remaining on period n = GREATEST(0, LEAST(monthly, n * monthly - paid_to_date))), and overdue as of as_of when due_date < as_of AND unpaid.")
+    if meta and any(REPAIR_TEXT_COL.search(ckey(c[0])) for tab in meta.get("tables", []) for c in tab.get("columns", [])):
+        if not ORDER_PAY.search(t) and re.search(r"(?:^|_)(?:bao_nhieu|may|so|ty_le|ti_le|doanh_thu|tong|xe|dong_xe|bien_so|ca|sua|thay|lam|va|dien|lap|hop_so|luot|lan|khach_quen|quay_lai|bao_hanh|nhieu_nhat|cao_nhat|it_nhat|top)(?:_|$)", t):
+            out.append("FREE-TEXT / VEHICLE / WORK MATCHING: DuckDB strip_accents('đ') keeps 'đ', so always normalize text with replace(strip_accents(lower(col)), 'đ', 'd') before keyword matching "
+                       "(e.g. 'làm điện'/'sửa điện' -> LIKE '%dien%', 'thay dầu láp'/'nhớt hộp số' -> LIKE '%lap%' OR LIKE '%hop so%', 'vá xe' -> word-bounded regexp_matches(norm_work, '(^|[^a-z])va([^a-z]|$)')). "
+                       "When counting service jobs or paid visits, exclude free warranty visits (Tiền = 0 where Ghi chú matches '%bảo hành%', i.e. require Tiền > 0 or COALESCE(Ghi chú, '') NOT ILIKE '%bảo hành%'). "
+                       "For distinct vehicles (chiếc xe, xe khác nhau) or repeat visits (khách quen, quay lại >= N lần), extract and normalize license plates via NULLIF(upper(regexp_replace(regexp_extract(\"Xe\", '[0-9]{2}\\s*[A-Za-z][0-9]?\\s*[-.]?\\s*[0-9]{3}[.]?[0-9]{2}', 0), '[^A-Za-z0-9]', '', 'g')), '') and filter plate IS NOT NULL. "
+                       "For vehicle model grouping (dòng xe), strip the plate (trim(regexp_replace(\"Xe\", '[0-9]{2}\\s*[A-Za-z].*$', ''))) and map shorthands before GROUP BY: 'ab'/'airblade'/'air blade'->'Air Blade', 'alpha'/'wave'/'wave alpha'/'wave α'->'Wave Alpha', 'rsx'/'wave rsx'->'Wave RSX', 'sh mode'/'shmode'->'SH Mode', 'ex'/'exciter'->'Exciter', 'sirius'/'sirius fi'->'Sirius', 'winner'/'winner x'->'Winner X', 'vision'->'Vision', 'lead'->'Lead', 'sh'->'SH', 'vario'->'Vario', 'future'->'Future', 'grande'->'Grande', 'janus'->'Janus'.")
     return out
 
 
@@ -147,8 +239,8 @@ def outside(periods, span):
     return bool(w and lo) and all(e <= lo or s > hi for s, e in w)
 
 
-DEBT_WORDS = re.compile(r"(?:^|_)(?:no|nowj|cong_no|mua_chiu|ghi_no)(?:_|$)")
+DEBT_WORDS = re.compile(r"(?:^|_)(?:no|nowj|cong_no|mua_chiu|ghi_no|thieu_tien|con_thieu|chua_tra_het)(?:_|$)")
 
 
 def question_hints(question, as_of, db, meta):
-    return period_hints(question, as_of, db) + grain_hints(question) + lot_hint(question, meta)
+    return period_hints(question, as_of, db) + grain_hints(question, meta) + lot_hint(question, meta)

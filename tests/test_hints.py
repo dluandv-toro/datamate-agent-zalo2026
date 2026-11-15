@@ -63,6 +63,20 @@ def test_period_hints_no_duplicates():
     assert len(hints) == len(set(hints))
 
 
+def test_period_hints_shared_trailing_year_and_t_shorthand():
+    hints = period_hints("Dthu th7, th8, th9/2025 là bao nhiêu?", "2026-08-08")
+    assert any("2025-07-01" in h for h in hints)
+    assert any("2025-08-01" in h for h in hints)
+    assert any("2025-09-01" in h for h in hints)
+    assert not any("2026-07-01" in h for h in hints)
+
+    t_hints = period_hints("T4/2026 có mấy đơn bị huỷ ha?", "2026-08-08")
+    assert any("2026-04-01" in h and "KHÔNG phải quý" in h for h in t_hints)
+
+    r_hints = period_hints("T3/2026 tới T5/2026 bán được bao nhiêu?", "2026-08-08")
+    assert any("[2026-03-01, 2026-06-01)" in h for h in r_hints)
+
+
 # ---------------------------------------------------------------------------
 # grain_hints
 # ---------------------------------------------------------------------------
@@ -82,8 +96,85 @@ def test_grain_hints_trips():
     assert any("DELIVERY TRIPS" in h for h in hints)
 
 
+def test_grain_hints_rulebook_industries():
+    assert any("ORDER PAYABLE GRAIN" in h for h in grain_hints("Tổng khách phải trả sau thu máy cũ là bao nhiêu?"))
+    assert any("PRODUCT LINE" in h for h in grain_hints("Dòng máy nào bán chạy nhất?"))
+    assert any("WORKER NAME JOIN" in h for h in grain_hints("Hoa hồng của thợ tháng 3 là bao nhiêu?"))
+
+
 def test_grain_hints_no_false_positive():
     # Normal revenue question should produce no grain hints
     hints = grain_hints("Tháng này bán được bao nhiêu tiền?")
     assert not any("GRAIN" in h for h in hints)
     assert not any("PROFIT" in h for h in hints)
+
+
+def test_date_anchors_today_has_explicit_interval_and_gross_net_split():
+    anc = date_anchors("2026-07-12")
+    today_line = [ln for ln in anc.splitlines() if ln.startswith("today")][0]
+    assert "half-open end" not in today_line
+    assert "[2026-07-12, 2026-07-13)" in today_line
+    assert "last month same days" in anc
+
+    gross = grain_hints("Lãi gộp tháng 6 bao nhiêu?")
+    net = grain_hints("Lãi ròng tháng 10 bao nhiêu?")
+    assert any("GROSS PROFIT" in h and "Do NOT subtract operating expenses" in h for h in gross)
+    assert any("NET PROFIT" in h and "NEVER LEFT JOIN expenses" in h for h in net)
+    assert any("[2026-09-14, 2027-01-13)" in h for h in period_hints("từ 14/09/2026 đến hết 12/01/2027", "2026-09-14"))
+
+
+def test_grain_hints_exclusion_installment_and_repair_text():
+    meta_dev = {"tables": [{"name": "sp", "columns": [("Nhóm hàng", "VARCHAR", 2, ["Điện thoại", "Phụ kiện"])]}]}
+    meta_rep = {"tables": [{"name": "suaxe", "columns": [("Làm gì", "VARCHAR", 50, ["Thay nhớt"]), ("Xe", "VARCHAR", 30, ["AB 29A"])]}]}
+    meta_inst = {"tables": [{"name": "tragop", "columns": [("Số kỳ", "BIGINT", None, (1, 12)), ("Hạn góp (ngày)", "BIGINT", None, (1, 28))]}]}
+
+    assert any("NULL-SAFE EXCLUSION" in h for h in grain_hints("Không tính các đơn bảo hành thì còn bao nhiêu đơn?"))
+    assert any("INSTALLMENT CONTRACTS" in h for h in grain_hints("Đến hôm nay có bao nhiêu khách trả góp quá hạn?", meta_inst))
+    assert any("DEVICE vs ACCESSORY & EXACT MODEL FILTER" in h for h in grain_hints("Tháng 3 bán được bao nhiêu máy iPhone 13?", meta_dev))
+    assert any("FREE-TEXT / VEHICLE / WORK MATCHING" in h for h in grain_hints("Có bao nhiêu ca sửa điện xe Air Blade?", meta_rep))
+
+
+def test_hints_debt_words_order_pay_due_date_and_repair_details():
+    from src.hints import DEBT_WORDS, INSTALLMENT_CUE, ORDER_PAY, WORKER_JOIN, norm
+
+    assert DEBT_WORDS.search(norm("Khách nào còn thiếu tiền nhiều nhất?"))
+    assert DEBT_WORDS.search(norm("Đơn nào chưa trả hết tới hôm nay?"))
+    assert ORDER_PAY.search(norm("Tổng tiền thu mua máy cũ và thu lại máy cũ là bao nhiêu?"))
+    assert INSTALLMENT_CUE.search(norm("Tới hôm nay có bao nhiêu kỳ góp quá hạn?"))
+    assert WORKER_JOIN.search(norm("Bảng huê hồng và hoa hồng của thợ tháng này?"))
+
+    due_hints = grain_hints("Tới hôm nay trong các đơn bán chịu có mấy đơn ghi ngày phải trả trước 2026-05-01?")
+    assert any("sohanno" in h and "order_date <= today" in h for h in due_hints)
+
+    meta_tho = {"tables": [{"name": "DanhSachTho", "columns": [("Họ tên", "VARCHAR", 5, ["Nguyễn Văn Đạt"])]}]}
+    worker_hints = grain_hints("Bảng hoa hồng thợ tháng 3 theo doanh thu", meta_tho)
+    assert any("EXACTLY 2 columns" in h for h in worker_hints)
+
+    meta_rep = {"tables": [{"name": "suaxe", "columns": [("Nội dung", "VARCHAR", 50, ["Làm điện"]), ("Xe", "VARCHAR", 30, ["AB 29A-123.45"])]}]}
+    rep_hints = grain_hints("Có bao nhiêu chiếc xe khác nhau đến làm điện và vá xe?", meta_rep)
+    assert any("biển số" in h or "regexp_extract" in h for h in rep_hints)
+    assert any("Air Blade" in h and "SH Mode" in h for h in rep_hints)
+
+
+def test_hints_installment_and_khach_tra_warnings():
+    from src import hints
+
+    meta_inst = {
+        "readme": "Trả góp mỗi kỳ góp ghi một dòng con",
+        "tables": [{"name": "sono_tra_gop", "columns": [
+            {"name": "STT"}, {"name": "Giá"}, {"name": "Trả trước"}, {"name": "Đã góp"}, {"name": "Ngày góp"}, {"name": "Còn lại"},
+        ]}],
+    }
+    text_inst = "\n".join(hints.grain_hints(meta_inst))
+    assert 'GROUP BY "STT"' in text_inst
+    assert "Ngày góp" in text_inst
+
+    meta_pay = {
+        "readme": "Đơn bán hàng",
+        "tables": [{"name": "don_hang", "columns": [
+            {"name": "Mã đơn"}, {"name": "Tổng tiền"}, {"name": "Khách trả"}, {"name": "Thành tiền"},
+        ]}],
+    }
+    text_pay = "\n".join(hints.grain_hints(meta_pay))
+    assert "v_orders.revenue" in text_pay
+    assert "Khách trả" in text_pay
