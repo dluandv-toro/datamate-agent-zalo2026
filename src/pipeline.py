@@ -174,8 +174,10 @@ class Pipeline:
             return
         dround = lambda shops, seed: debts.draft(lambda cs, sp, th, **kw: eng.chat(cs, sp, thinking=th, **kw), eng.SamplingParams,
                                                  {b: loaded[b] for b in shops}, self.rulebook, schema_text, k=a.k, think=a.view_think, temperature=0.6, repairs=3, seed=seed)
+        print(f"Drafting debts for {len(ddraft)} shops: {', '.join(ddraft)}", flush=True)
         self.dchecked = {b: r[1] for b, r in dround(ddraft, a.seed).items()}
         if weak := [b for b in ddraft if 2 * top_votes(self.dchecked[b]) < a.k]:
+            print(f"Retrying debt drafts for {len(weak)} weak shops: {', '.join(weak)}", flush=True)
             for b, r in dround(weak, a.seed + 1).items():
                 self.dchecked[b] += r[1]
         print(f"Debt drafts completed in {time.time() - t0:.0f}s", flush=True)

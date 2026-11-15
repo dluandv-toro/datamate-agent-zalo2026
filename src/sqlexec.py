@@ -40,14 +40,32 @@ def cell(v):
 
 
 def run_sql(db, sql, timeout=20):
-    timer = threading.Timer(timeout, db.interrupt)
-    timer.start()
+    done = threading.Event()
+    timed_out = False
+
+    def _watchdog():
+        nonlocal timed_out
+        if not done.wait(timeout):
+            timed_out = True
+            while not done.is_set():
+                try:
+                    db.interrupt()
+                except Exception:
+                    pass
+                if done.wait(0.1):
+                    break
+
+    watcher = threading.Thread(target=_watchdog, daemon=True)
+    watcher.start()
     try:
         cur = db.execute(sql)
         names = [c[0] for c in cur.description]
         rows = cur.fetchmany(2001)
+        if timed_out:
+            raise TimeoutError(f"SQL query timed out after {timeout}s")
     finally:
-        timer.cancel()
+        done.set()
+        watcher.join(timeout=0.5)
     if len(rows) > 2000:
         raise ValueError("result too large")
     return names, [[cell(v) for v in r] for r in rows]

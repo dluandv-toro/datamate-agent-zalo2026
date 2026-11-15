@@ -799,3 +799,53 @@ def test_v8_unit_coalesce_unit_test_hide_raw_and_build_chats():
     assert any("2026-04-01" in per for per in todo[0]["_periods"])
     db.close()
 
+
+def test_fix_cast_as_order_id_no_backtracking():
+    import time
+    from src import debts
+
+    rewritten = debts._fix_cast_as_order_id(
+        "SELECT CAST(id AS order_id), TRY_CAST(coalesce(a, b) AS order_id) FROM t"
+    )
+    assert rewritten == "SELECT CAST(id AS VARCHAR), TRY_CAST(coalesce(a, b) AS VARCHAR) FROM t"
+
+    # Regression test for v8 O(2^N) backtracking when CAST(...) wraps nested expressions ending in AS VARCHAR
+    long_sql = (
+        'SELECT CAST(TRY_CAST("Mã đơn" AS BIGINT) || \'-\' || COALESCE("Khách hàng", \'\') '
+        '|| COALESCE("Ghi chú dài", \'\') || COALESCE("Chi nhánh", \'\') AS VARCHAR) AS order_id, '
+        'CAST(COALESCE("Tổng tiền", 0) - COALESCE("Giảm giá", 0) + COALESCE("Phụ thu", 0) AS DOUBLE) AS total_due '
+        'FROM "orders_raw"'
+    )
+    t0 = time.monotonic()
+    out = debts._fix_cast_as_order_id(long_sql)
+    elapsed = time.monotonic() - t0
+    assert out == long_sql
+    assert elapsed < 0.05
+
+
+def test_debts_timed_run_interrupts_multi_statement_and_swallowed_exceptions():
+    import time
+    import duckdb
+    import pytest
+    from src import debts
+
+    db = duckdb.connect(":memory:")
+
+    def multi_stmt():
+        try:
+            db.execute("SELECT COUNT(*) FROM range(50000) a, range(50000) b").fetchall()
+        except Exception:
+            # Even if an inner statement swallows Exception and starts another heavy query,
+            # the repeating watchdog must still interrupt the second statement.
+            pass
+        db.execute("SELECT COUNT(*) FROM range(50000) a, range(50000) b").fetchall()
+
+    t0 = time.monotonic()
+    with pytest.raises((TimeoutError, duckdb.InterruptException)):
+        debts._timed_run(db, multi_stmt, timeout=0.3, cleanup_prefix="_cand_debt_")
+    elapsed = time.monotonic() - t0
+    assert elapsed < 2.0
+    assert db.execute("SELECT 123").fetchone() == (123,)
+    db.close()
+
+

@@ -8,6 +8,7 @@ via DuckDB macros debt_at(date), debt_new(start, end), and debt_repaid(start, en
 import ast
 import re
 import threading
+import time
 
 DEBT_SYSTEM = """You map ONE shop's raw tables (DuckDB) to two canonical debt tables. Read README, SCHEMA and the RULEBOOK section on debts: they say which table holds the orders, what a customer owes on an order, and where payments are recorded.
 If the shop records no customer debts and no payments at all, answer with the single word NONE.
@@ -41,6 +42,7 @@ _WALKIN_EXACT = (
     "vãng lai", "vang lai", "walk-in", "walk in", "kl", "lẻ",
 )
 _WALKIN_KEYS = ("khachle", "khachvanglai", "vanglai", "walkin", "kl")
+_MAX_DEBT_ROWS = 500_000
 
 
 def parse(text):
@@ -80,17 +82,38 @@ def _drop_debt_prefix(db, prefix):
             pass
 
 
-def _timed_run(db, fn, timeout=60, cleanup_prefix=None):
-    timer = threading.Timer(timeout, db.interrupt)
-    timer.start()
+def _timed_run(db, fn, timeout=20, cleanup_prefix=None):
+    done = threading.Event()
+    timed_out = False
+
+    def _watchdog():
+        nonlocal timed_out
+        if not done.wait(timeout):
+            timed_out = True
+            while not done.is_set():
+                try:
+                    db.interrupt()
+                except Exception:
+                    pass
+                if done.wait(0.1):
+                    break
+
+    watcher = threading.Thread(target=_watchdog, daemon=True)
+    watcher.start()
     try:
-        return fn()
+        res = fn()
+        if timed_out:
+            raise TimeoutError(f"debt query timed out after {timeout}s")
+        return res
     except Exception:
+        done.set()
+        watcher.join(timeout=0.5)
         if cleanup_prefix:
             _drop_debt_prefix(db, cleanup_prefix)
         raise
     finally:
-        timer.cancel()
+        done.set()
+        watcher.join(timeout=0.5)
 
 
 def _strip_trailing_order_by(sql):
@@ -155,15 +178,51 @@ def _fix_debt_group_by(inner_sql, err_msg, line_offset=0):
     return stripped if stripped != inner_sql else None
 
 
+def _fix_cast_as_order_id(sql):
+    """Replace invalid `CAST(... AS order_id)` with `CAST(... AS VARCHAR)` in O(N) time without regex backtracking."""
+    if not re.search(r"(?i)\bAS\s+order_id\s*\)", sql):
+        return sql
+    out, last = [], 0
+    for m in re.finditer(r"(?i)(\bAS\s+)order_id(\s*\))", sql):
+        # Walk backwards from m.start() to find the matching '(' of this ')'
+        depth, k, in_sq, in_dq = 1, m.start() - 1, False, False
+        while k >= 0 and depth > 0:
+            ch = sql[k]
+            if in_sq:
+                if ch == "'":
+                    in_sq = False
+            elif in_dq:
+                if ch == '"':
+                    in_dq = False
+            elif ch == "'":
+                in_sq = True
+            elif ch == '"':
+                in_dq = True
+            elif ch == ")":
+                depth += 1
+            elif ch == "(":
+                depth -= 1
+            k -= 1
+        prefix = sql[: k + 1] if depth == 0 else ""
+        if depth == 0 and re.search(r"(?i)\b(?:TRY_)?CAST\s*$", prefix):
+            out.append(sql[last : m.start()])
+            out.append(m.group(1) + "VARCHAR" + m.group(2))
+            last = m.end()
+    out.append(sql[last:])
+    return "".join(out)
+
+
 def _exec_with_group_by_fix(db, make_create_sql, inner_sql):
     """Execute a CREATE OR REPLACE TABLE wrapping inner_sql, fixing AS order_id casts and GROUP BY Binder Errors."""
-    cur_sql = re.sub(r"(?i)(\b(?:TRY_)?CAST\s*\((?:[^()]+|\([^()]*\))+\bAS\s+)order_id(\s*\))", r"\1VARCHAR\2", inner_sql)
+    cur_sql = _fix_cast_as_order_id(inner_sql)
     for _ in range(5):
         create_sql, line_offset = make_create_sql(cur_sql)
         try:
             db.execute(create_sql)
             return cur_sql
         except Exception as e:
+            if isinstance(e, TimeoutError) or "interrupt" in str(e).lower():
+                raise
             fixed = _fix_debt_group_by(cur_sql, str(e), line_offset=line_offset)
             if not fixed or fixed == cur_sql:
                 raise
@@ -175,8 +234,9 @@ def _exec_with_group_by_fix(db, make_create_sql, inner_sql):
 
 def _materialize_orders_and_macros(db, prefix, walkin_sql, key_sql, macro):
     db.execute(f"""CREATE OR REPLACE TABLE {prefix}orders AS
-        WITH paid AS (SELECT p.order_id, sum(amount) AS paid_total, coalesce(sum(amount) FILTER (WHERE p.pay_date IS NULL OR p.pay_date <= o.order_date), 0) AS paid_at_purchase
-                      FROM {prefix}pay_raw p JOIN {prefix}orders_raw o USING (order_id) GROUP BY 1),
+        WITH order_dates AS (SELECT order_id, min(order_date) AS order_date FROM {prefix}orders_raw WHERE order_id IS NOT NULL GROUP BY order_id),
+        paid AS (SELECT p.order_id, sum(amount) AS paid_total, coalesce(sum(amount) FILTER (WHERE p.pay_date IS NULL OR p.pay_date <= o.order_date), 0) AS paid_at_purchase
+                      FROM {prefix}pay_raw p JOIN order_dates o USING (order_id) GROUP BY 1),
         cleaned AS (
             SELECT o.* REPLACE (
                 CASE
@@ -245,9 +305,18 @@ def build(db, sqls, prefix="v_debt_"):
     n, ids, dated, bad_total = db.execute(
         f"SELECT count(*), count(DISTINCT order_id), avg(CAST(order_date IS NOT NULL AS INT)), count(*) FILTER (WHERE total_due IS NULL OR total_due < 0) FROM {prefix}orders_raw"
     ).fetchone()
+    if n > _MAX_DEBT_ROWS:
+        raise ValueError(
+            f"orders SELECT returned {n} rows (> {_MAX_DEBT_ROWS}): join explosion; deduplicate join keys and GROUP BY order_id"
+        )
     if not n or dated < 0.95:
         raise ValueError(
             f"unusable orders SELECT: rows={n}, share of rows with order_date={dated or 0:.2f}"
+        )
+    np_raw = db.execute(f"SELECT count(*) FROM {prefix}pay_raw").fetchone()[0]
+    if np_raw > _MAX_DEBT_ROWS:
+        raise ValueError(
+            f"payments SELECT returned {np_raw} rows (> {_MAX_DEBT_ROWS}): join explosion; deduplicate join keys"
         )
     if n - ids > 0.01 * n and ids >= max(10, 0.15 * n):
         multi_date = db.execute(
@@ -284,7 +353,7 @@ def build(db, sqls, prefix="v_debt_"):
     if bad_total > 0.01 * n:
         raise ValueError(f"total_due is NULL or negative on {bad_total} of {n} orders")
     np, orphan, neg = db.execute(
-        f"""SELECT count(*), count(*) FILTER (WHERE order_id NOT IN (SELECT order_id FROM {prefix}orders_raw)), count(*) FILTER (WHERE amount < 0) FROM {prefix}pay_raw"""
+        f"""SELECT count(*), count(*) FILTER (WHERE order_id IS NULL OR order_id NOT IN (SELECT order_id FROM {prefix}orders_raw WHERE order_id IS NOT NULL)), count(*) FILTER (WHERE amount < 0) FROM {prefix}pay_raw"""
     ).fetchone()
     if not np:
         raise ValueError(
@@ -350,7 +419,7 @@ def build(db, sqls, prefix="v_debt_"):
     )
 
 
-def check(db, texts, allow_none=True, timeout=60):
+def check(db, texts, allow_none=True, timeout=20, shop=None):
     out, cache = [], {}
     for t in texts:
         try:
@@ -368,11 +437,17 @@ def check(db, texts, allow_none=True, timeout=60):
         if sqls in cache:
             out.append(cache[sqls])
             continue
+        t0 = time.time()
         try:
             fp = _timed_run(db, lambda sqls=sqls: build(db, sqls, "_cand_debt_"), timeout=timeout, cleanup_prefix="_cand_debt_")
             res = (fp, sqls)
         except Exception as e:
-            res = (None, str(e)[:300])
+            elapsed = time.time() - t0
+            msg = str(e)
+            if isinstance(e, TimeoutError) or elapsed >= timeout - 0.5 or "interrupt" in msg.lower() or "timed out" in msg.lower():
+                tag = f" {shop}" if shop else ""
+                print(f"[debts.check]{tag}: draft timed out after {elapsed:.1f}s", flush=True)
+            res = (None, msg[:300])
         cache[sqls] = res
         out.append(res)
     _drop_debt_prefix(db, "_cand_debt_")
@@ -447,9 +522,15 @@ def draft(
             for (b, j), fo in zip(unclosed, fouts):
                 thought = texts[b][j].removeprefix("<think>").lstrip("\n")
                 texts[b][j] = "<think>\n" + thought + "\n</think>\n" + fo.outputs[0].text
-    checked = {b: check(shops[b][0], ts) for b, ts in texts.items()}
+    checked = {}
+    for b, ts in texts.items():
+        tb = time.time()
+        print(f"[debts] {b}: checking {len(ts)} initial drafts...", flush=True)
+        checked[b] = check(shops[b][0], ts, shop=b)
+        n_ok = sum(1 for fp, _ in checked[b] if fp is not None)
+        print(f"[debts] {b}: {n_ok}/{len(ts)} valid ({time.time() - tb:.1f}s)", flush=True)
     conv = {}
-    for _ in range(repairs):
+    for r_idx in range(repairs):
         fail = [
             (b, j)
             for b, c in checked.items()
@@ -458,6 +539,10 @@ def draft(
         ]
         if not fail:
             break
+        print(
+            f"[debts] repair {r_idx + 1}/{repairs}: repairing {len(fail)} drafts across {len({b for b, _ in fail})} shops ({', '.join(sorted({b for b, _ in fail}))})...",
+            flush=True,
+        )
         for b, j in fail:
             ans_msg = (
                 texts[b][j].split("</think>")[-1].strip()
@@ -491,7 +576,7 @@ def draft(
             reply = o.outputs[0].text
             conv[b, j].append({"role": "assistant", "content": reply})
             texts[b][j] += "\n#REPAIR\n" + reply
-            checked[b][j] = check(shops[b][0], [reply], allow_none=False)[0]
+            checked[b][j] = check(shops[b][0], [reply], allow_none=False, shop=b)[0]
     return {b: (texts[b], checked[b]) for b in chats}
 
 

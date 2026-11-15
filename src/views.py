@@ -99,16 +99,37 @@ def _drop_prefix(db, prefix):
 
 
 def _timed_run(db, fn, timeout=60, cleanup_prefix=None):
-    timer = threading.Timer(timeout, db.interrupt)
-    timer.start()
+    done = threading.Event()
+    timed_out = False
+
+    def _watchdog():
+        nonlocal timed_out
+        if not done.wait(timeout):
+            timed_out = True
+            while not done.is_set():
+                try:
+                    db.interrupt()
+                except Exception:
+                    pass
+                if done.wait(0.1):
+                    break
+
+    watcher = threading.Thread(target=_watchdog, daemon=True)
+    watcher.start()
     try:
-        return fn()
+        res = fn()
+        if timed_out:
+            raise TimeoutError(f"view query timed out after {timeout}s")
+        return res
     except Exception:
+        done.set()
+        watcher.join(timeout=0.5)
         if cleanup_prefix:
             _drop_prefix(db, cleanup_prefix)
         raise
     finally:
-        timer.cancel()
+        done.set()
+        watcher.join(timeout=0.5)
 
 
 def build(db, sql, prefix="v_"):
@@ -441,7 +462,9 @@ def time_test(db, prefix, sql):
                     ).fetchone()
                 else:
                     continue
-            except Exception:
+            except Exception as e:
+                if "interrupt" in str(e).lower() or isinstance(e, TimeoutError):
+                    raise
                 continue
             if m and k > 0.5 * m:
                 raise ValueError(f'order_ts has no time of day on any of {n} lines, but "{t}"."{c}" records times: take order_ts from the column '
