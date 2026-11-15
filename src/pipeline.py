@@ -21,7 +21,7 @@ from .ingest import cleanup_db, entity_hits, load_business, norm, profile, sandb
 from .prompts import NOTES, SYSTEM, SYSTEM_ALT, chat, repair_hint
 from .sqlexec import execute, parse
 from .submission import write_submission
-from .voting import debt_pool, final_answer, top_votes, vote
+from .voting import debt_pool, effective_threshold, final_answer, top_votes, vote
 
 
 def load_questions(a):
@@ -250,9 +250,12 @@ class Pipeline:
 
     def build_chats(self, shop, todo):
         a, bank = self.a, self.bank
+        shown_names = {t["name"] for t in shop.shown.get("tables", [])}
+        hidden_raw = [t for t in shop.meta.get("tables", []) if t["name"] not in shown_names and not t["name"].startswith("v_")]
+        hits_meta = dict(shop.shown, tables=shop.shown.get("tables", []) + hidden_raw)
         for q in todo:
-            q["_hits"] = entity_hits(shop.db, shop.shown, q["question"])
-            q["_periods"] = question_hints(q["question"], q["as_of_date"], shop.db, shop.shown)
+            q["_hits"] = entity_hits(shop.db, hits_meta, q["question"])
+            q["_periods"] = question_hints(q["question"], q["as_of_date"], shop.db, shop.meta)
             q["_oor"] = outside(q["_periods"], data_span(shop.meta))
         return [[chat(s if (shop.view or j == 0) else self.alt_system, shop.ctx, q, fewshot.block(bank.retrieve(q["question"], shop.name, a.fewshot_k, debt=bool(shop.debt))) if bank and shop.view and j == 1 else "")
                  for j, s in enumerate(self.systems)] for q in todo]
@@ -388,7 +391,8 @@ class Pipeline:
         for q, ps, pool in zip(todo, preds, pools):
             voters = [ps[j] for j in pool]
             ans, conf = vote(voters, len(voters), q["question"])
-            out.append((final_answer(ans, conf, self.a.threshold, q["_oor"], self.a.answer_unanswerable), ans, conf))
+            eff_threshold = effective_threshold(ans, voters, self.a.threshold)
+            out.append((final_answer(ans, conf, eff_threshold, q["_oor"], self.a.answer_unanswerable), ans, conf))
         return out
 
     def run(self, qs, shops, loaded, t0):

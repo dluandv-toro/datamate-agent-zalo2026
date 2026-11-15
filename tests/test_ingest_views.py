@@ -713,3 +713,89 @@ def test_views_and_debts_dedup_cache_and_timed_run_cleanup(monkeypatch):
     assert db.execute("SELECT 99").fetchone() == (99,)
     db.close()
 
+
+def test_v8_unit_coalesce_unit_test_hide_raw_and_build_chats():
+    from types import SimpleNamespace
+    import duckdb
+    import pandas as pd
+    import pytest
+    from src import ingest, pipeline, views
+
+    # 1) Bidirectional unit-column coalescing in ingest.prepare
+    df = pd.DataFrame({
+        "Đơn vị tính": ["Hộp", "Vỉ", None, "Chai"],
+        "Số lượng": ["2 hộp", "1", "3 viên", "1 chai"],
+    })
+    out = ingest.prepare(df)
+    assert out["Đơn vị tính"].isna().sum() == 0
+    assert out["Số lượng (đơn vị ghi kèm)"].isna().sum() == 0
+    assert out.loc[2, "Đơn vị tính"] == "viên"
+    assert out.loc[1, "Số lượng (đơn vị ghi kèm)"] == "Vỉ"
+
+    # 2) views.unit_test rejects half-NULL unit views and accepts full-unit views
+    db = duckdb.connect(":memory:")
+    db.execute(
+        "CREATE TABLE sales_raw AS "
+        "SELECT 'O' || i::VARCHAR AS oid, DATE '2026-04-01' AS ngay, 'Bim bim siêu cay' AS sp, "
+        "1.0 AS sl, CASE WHEN i <= 5 THEN 'gói' ELSE NULL END AS u_half, 'gói' AS u_full, "
+        "10000.0 AS tien FROM range(1, 11) t(i)"
+    )
+
+    def _sql(unit_col):
+        return (
+            f"SELECT oid AS order_id, ngay AS order_date, NULL::TIMESTAMP AS order_ts, "
+            f"NULL::VARCHAR AS product_code, NULL::VARCHAR AS product_group, sp AS product_name, "
+            f"sl AS qty, {unit_col} AS unit, tien AS amount, NULL::VARCHAR AS customer_id, "
+            f"NULL::VARCHAR AS customer_name, NULL::VARCHAR AS staff, NULL::VARCHAR AS channel, "
+            f"NULL::VARCHAR AS payment, FALSE AS is_cancelled, FALSE AS is_returned, 'item' AS line_kind "
+            f"FROM sales_raw"
+        )
+
+    views.build(db, _sql("u_half"), prefix="v_")
+    with pytest.raises(ValueError, match="unit is NULL on 50%"):
+        views.unit_test(db, "v_")
+
+    views.build(db, _sql("u_full"), prefix="v_")
+    assert views.unit_test(db, "v_") is None
+
+    # 3) views.hide_raw preserves sample values/ranges via compact_schema_text
+    full_meta = {
+        "readme": "Test shop",
+        "tables": [
+            {
+                "name": "sales_raw",
+                "rows": 10,
+                "columns": [
+                    ("sp", "VARCHAR", 1, ["Bim bim siêu cay"]),
+                    ("ngay", "DATE", None, ("2026-04-01", "2026-04-10")),
+                    ("tien", "DOUBLE", None, (10000.0, 20000.0)),
+                ],
+            }
+        ],
+    }
+    shown, extra = views.hide_raw(db, full_meta, _sql("u_full"))
+    assert shown["tables"] == []
+    assert "RAW SALES TABLES" in extra
+    assert "Bim bim siêu cay" in extra
+    assert "10000" in extra
+
+    # 4) Pipeline.build_chats preserves hidden_raw for entity_hits and full shop.meta for question_hints
+    p = object.__new__(pipeline.Pipeline)
+    p.a = SimpleNamespace(fewshot_k=0)
+    p.bank = None
+    p.systems = ["SYS"]
+    p.alt_system = "ALT"
+
+    shown_with_view = dict(shown, tables=[{
+        "name": "v_sales",
+        "rows": 10,
+        "columns": [("product_name", "VARCHAR", 1, ["Khác"])],
+    }])
+    shop = SimpleNamespace(name="shop_x", db=db, meta=full_meta, shown=shown_with_view, ctx="CTX", view="SQL", debt=None)
+    todo = [{"question": "Tháng 4 bán được mấy gói Bim bim siêu cay?", "as_of_date": "2026-05-01"}]
+    chats = p.build_chats(shop, todo)
+    assert len(chats) == 1
+    assert any("Bim bim siêu cay" in h for h in todo[0]["_hits"])
+    assert any("2026-04-01" in per for per in todo[0]["_periods"])
+    db.close()
+

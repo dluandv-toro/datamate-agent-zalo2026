@@ -10,6 +10,8 @@ import threading
 import weakref
 from collections import Counter
 
+from .schema import compact_schema_text
+
 # Validation heuristics – not business rules, so they live here as named constants
 _MIN_DATED_RATE = 0.95        # min share of rows with a non-NULL order_date
 _MAX_DUP_RATE = 0.01          # max share of exact-duplicate rows (join explosion guard)
@@ -459,7 +461,13 @@ def split_test(db, prefix):
                          "Multiply by a unit's factor only the lines recorded in that unit (match the conversion table on the item AND on the line's unit), times 1 for lines already in the base unit")
 
 
-def unit_test(db, prefix):
+def unit_test(db, prefix, sql=""):
+    nul_unit = db.execute(f"SELECT avg(CAST(unit IS NULL AS INT)) FROM {prefix}sales_all WHERE line_kind = 'item'").fetchone()[0] or 0
+    if 0.15 < nul_unit < 1:
+        raise ValueError(
+            f"unit is NULL on {nul_unit:.0%} of item lines while other lines have a unit: "
+            "use COALESCE(main_unit_col, inline_unit_col) or the catalog base unit so every item line has its unit"
+        )
     rows = db.execute(f"""WITH t AS (SELECT product_name p, lower(trim(unit)) u, SUM(amount) / NULLIF(SUM(qty), 0) price FROM {prefix}sales_all
         WHERE line_kind = 'item' AND qty > 0 AND amount > 0 AND product_name IS NOT NULL AND unit IS NOT NULL GROUP BY 1, 2 HAVING COUNT(*) >= 3)
         SELECT p, MAX(price) / MIN(price) r FROM t WHERE price > 0 GROUP BY p HAVING COUNT(*) >= 2 ORDER BY r""").fetchall()
@@ -489,7 +497,7 @@ def tests(db, prefix, sql):
     meta_col_test(db, prefix, sql)
     split_test(db, prefix)
     qty_test(db, prefix)
-    unit_test(db, prefix)
+    unit_test(db, prefix, sql)
 
 
 def check(db, texts, timeout=60):
@@ -568,7 +576,7 @@ def _soft_score(db, s, prefix="v_"):
         lambda: meta_col_test(db, prefix, s),
         lambda: split_test(db, prefix),
         lambda: qty_test(db, prefix),
-        lambda: unit_test(db, prefix),
+        lambda: unit_test(db, prefix, s),
     ):
         try:
             fn()
@@ -648,8 +656,8 @@ def hide_raw(db, meta, sql):
     if not raw:
         return meta, ""
     names = {t["name"] for t in raw}
-    cols = "; ".join(f'"{t["name"]}"(' + ", ".join(f'"{c[0]}" {c[1]}' for c in t["columns"] if c[0] not in ("_sheet", "_source")) + ")" for t in raw)
-    return dict(meta, tables=[t for t in meta["tables"] if t["name"] not in names]), ("\n\nRAW SALES TABLES (hidden from SCHEMA to prefer canonical views; their extra columns are NOT in v_sales/v_orders — query the raw table directly when needed, excluding cancelled/returned orders): " + cols)
+    cols = compact_schema_text({"tables": raw}, max_chars=8000, max_distinct=15)
+    return dict(meta, tables=[t for t in meta["tables"] if t["name"] not in names]), ("\n\nRAW SALES TABLES (hidden from SCHEMA to prefer canonical views; their extra columns are NOT in v_sales/v_orders — query the raw table directly when needed, excluding cancelled/returned orders):\n" + cols)
 
 
 def describe(db, sql, n, k):

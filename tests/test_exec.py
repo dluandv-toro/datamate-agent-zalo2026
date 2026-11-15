@@ -295,5 +295,104 @@ def test_debts_build_canonicalizes_customer_name_and_repair_disallows_none():
     assert "ILIKE" in debts.describe(1, 1)
 
 
+def test_v8_debts_autofix_and_multiline_pay_dedup():
+    import duckdb
+    from src import debts
+
+    flags = "FALSE AS is_cancelled, FALSE AS no_debt, TRUE AS is_credit"
+
+    # 1) Auto-fix CAST(... AS order_id), ungrouped alias."col" Binder Error, and trailing ORDER BY
+    db1 = duckdb.connect()
+    db1.execute(
+        'CREATE TABLE raw_o ("Mã" VARCHAR, "Khách" VARCHAR, "Ngày" DATE, "Tiền" DOUBLE);'
+        "INSERT INTO raw_o VALUES ('O1', 'An', '2026-01-01', 100), ('O2', 'Bình', '2026-01-02', 200);"
+    )
+    sql1 = (
+        f'SELECT CAST("Mã" AS order_id) AS order_id, o."Ngày" AS order_date, '
+        f'NULL::VARCHAR AS customer_id, "Khách" AS customer_name, SUM("Tiền") AS total_due, {flags} '
+        f'FROM raw_o o GROUP BY 1, 3, 4 ORDER BY order_date'
+    )
+    pay1 = "SELECT 'O1' AS order_id, DATE '2026-01-01' AS pay_date, 50.0 AS amount"
+    res1 = debts.build(db1, [sql1, pay1])
+    assert res1[0] == 2
+    assert db1.execute("SELECT COUNT(DISTINCT order_id), SUM(order_total) FROM v_debt_orders").fetchone() == (2, 300.0)
+
+    # 2) Order-level multi-line orders_raw (repeated total_due -> MAX)
+    db2 = duckdb.connect()
+    db2.execute("CREATE TABLE t2_o (id VARCHAR, cust VARCHAR, dt DATE, due DOUBLE); CREATE TABLE t2_p (id VARCHAR, dt DATE, paid DOUBLE);")
+    rows_o2 = [(f"O{i}", f"C{i}", "2026-01-05", 100.0) for i in range(20)] * 2
+    rows_p2 = [(f"O{i}", "2026-01-06", 40.0) for i in range(20)]
+    db2.executemany("INSERT INTO t2_o VALUES (?, ?, ?, ?)", rows_o2)
+    db2.executemany("INSERT INTO t2_p VALUES (?, ?, ?)", rows_p2)
+    debts.build(db2, [
+        f"SELECT id AS order_id, dt AS order_date, NULL::VARCHAR AS customer_id, cust AS customer_name, due AS total_due, {flags} FROM t2_o",
+        "SELECT id AS order_id, dt AS pay_date, paid AS amount FROM t2_p",
+    ])
+    assert db2.execute("SELECT SUM(order_total) FROM v_debt_orders").fetchone()[0] == 2000.0
+    assert db2.execute("SELECT SUM(debt) FROM debt_at('2026-02-01')").fetchone()[0] == 1200.0
+
+    # 3) Line-level multi-line orders_raw (distinct line totals sum to order total -> SUM)
+    db3 = duckdb.connect()
+    db3.execute("CREATE TABLE t3_o (id VARCHAR, cust VARCHAR, dt DATE, due DOUBLE); CREATE TABLE t3_p (id VARCHAR, dt DATE, paid DOUBLE);")
+    rows_o3 = [(f"O{i}", f"C{i}", "2026-01-05", 60.0) for i in range(20)] + [(f"O{i}", f"C{i}", "2026-01-05", 40.0) for i in range(20)]
+    rows_p3 = [(f"O{i}", "2026-01-06", 80.0) for i in range(20)]
+    db3.executemany("INSERT INTO t3_o VALUES (?, ?, ?, ?)", rows_o3)
+    db3.executemany("INSERT INTO t3_p VALUES (?, ?, ?)", rows_p3)
+    debts.build(db3, [
+        f"SELECT id AS order_id, dt AS order_date, NULL::VARCHAR AS customer_id, cust AS customer_name, due AS total_due, {flags} FROM t3_o",
+        "SELECT id AS order_id, dt AS pay_date, paid AS amount FROM t3_p",
+    ])
+    assert db3.execute("SELECT SUM(order_total) FROM v_debt_orders").fetchone()[0] == 2000.0
+    assert db3.execute("SELECT SUM(debt) FROM debt_at('2026-02-01')").fetchone()[0] == 400.0
+
+    # 4) pay_raw duplicate payment rows (>5% orders overpaid -> DISTINCT dedup)
+    db4 = duckdb.connect()
+    db4.execute("CREATE TABLE t4_o (id VARCHAR, cust VARCHAR, dt DATE, due DOUBLE); CREATE TABLE t4_p (id VARCHAR, dt DATE, paid DOUBLE);")
+    rows_o4 = [(f"O{i}", f"C{i}", "2026-01-05", 100.0) for i in range(20)]
+    rows_p4 = [(f"O{i}", "2026-01-06", 60.0) for i in range(20)] * 2
+    db4.executemany("INSERT INTO t4_o VALUES (?, ?, ?, ?)", rows_o4)
+    db4.executemany("INSERT INTO t4_p VALUES (?, ?, ?)", rows_p4)
+    debts.build(db4, [
+        f"SELECT id AS order_id, dt AS order_date, NULL::VARCHAR AS customer_id, cust AS customer_name, due AS total_due, {flags} FROM t4_o",
+        "SELECT id AS order_id, dt AS pay_date, paid AS amount FROM t4_p",
+    ])
+    assert db4.execute("SELECT SUM(debt) FROM debt_at('2026-02-01')").fetchone()[0] == 800.0
+
+
+def test_v8_voting_effective_threshold():
+    from src.voting import effective_threshold, vote
+
+    a42 = {"type": "number", "answer": 42}
+    a10 = {"type": "number", "answer": 10}
+    a20 = {"type": "number", "answer": 20}
+    a_un = {"type": "unanswerable"}
+
+    voters_5_3_num = [a42] * 5 + [a10] * 3 + [a20] * 2 + [a_un] * 2
+    t_5_3 = effective_threshold(a42, voters_5_3_num, 0.5)
+    assert t_5_3 <= 5 / 12
+    ans, conf = vote(voters_5_3_num, 12)
+    assert ans == a42 and conf >= t_5_3
+
+    voters_5_4_num = [a42] * 5 + [a10] * 4 + [a_un] * 3
+    t_5_4 = effective_threshold(a42, voters_5_4_num, 0.5)
+    assert t_5_4 == 0.5
+    _, conf_5_4 = vote(voters_5_4_num, 12)
+    assert conf_5_4 < t_5_4
+
+    p12 = {"type": "percent", "answer": 12.5}
+    p10 = {"type": "percent", "answer": 10.0}
+    voters_5_4_pct = [p12] * 5 + [p10] * 4 + [a_un] * 3
+    t_pct = effective_threshold(p12, voters_5_4_pct, 0.5)
+    assert t_pct <= 5 / 12
+    ans_pct, conf_pct = vote(voters_5_4_pct, 12, question="Tăng bao nhiêu %?")
+    assert ans_pct == p12 and conf_pct >= t_pct
+
+    azero = {"type": "number", "answer": 0}
+    voters_zero = [azero] * 5 + [a10] * 3 + [a20] * 4
+    assert effective_threshold(azero, voters_zero, 0.5) == 0.5
+    assert effective_threshold(a_un, [a_un] * 5 + [a42] * 3 + [a10] * 4, 0.5) == 0.5
+
+
+
 
 
