@@ -4,7 +4,7 @@ This repository contains the technical solution for the **DataMate track of Zalo
 
 ---
 
-## 1. Model Manifest & Competition Compliance (BTC Section 8)
+## 1. Model Manifest & Competition Compliance
 
 - **Foundation LLM**: `Qwen/Qwen3.5-9B`
   - **HF Revision**: `c202236235762e1c871ad0ccb60c8ee5ba337b9a` (`2026-03-02T00:51:43Z`)
@@ -63,7 +63,7 @@ uv sync --extra llm
 Download the exact pinned revision of `Qwen/Qwen3.5-9B` into `models/Qwen3.5-9B`:
 
 ```bash
-huggingface-cli download Qwen/Qwen3.5-9B \
+hf download Qwen/Qwen3.5-9B \
   --revision c202236235762e1c871ad0ccb60c8ee5ba337b9a \
   --local-dir models/Qwen3.5-9B
 ```
@@ -72,7 +72,7 @@ huggingface-cli download Qwen/Qwen3.5-9B \
 Ensure at least ~80 GB free disk space before building:
 
 ```bash
-docker build --platform linux/amd64 -t zaic2026_datamate_<team_name>:final .
+docker build --platform linux/amd64 -t zaic2026_datamate_zeplaophobia:final .
 ```
 
 ### 4.3. Verify Container Layout & Offline Run (BTC Scoring Command)
@@ -80,13 +80,13 @@ Test with 2 GPUs, read-only `/data`, writable `/result`, `--shm-size=16g`, and `
 
 ```bash
 docker run --rm --network none --entrypoint "" \
-  zaic2026_datamate_<team_name>:final find /code -maxdepth 2
+  zaic2026_datamate_zeplaophobia:final find /code -maxdepth 2
 
 docker run --rm --gpus '"device=0,1"' --network none --shm-size=16g \
   --entrypoint bash \
   -v /path/to/public_test:/data:ro \
   -v /path/to/output:/result \
-  zaic2026_datamate_<team_name>:final /code/predict.sh
+  zaic2026_datamate_zeplaophobia:final /code/predict.sh
 ```
 
 Verify output format and reproducibility:
@@ -98,12 +98,12 @@ python3 -m src.submission check /path/to/output/submission.jsonl \
 ### 4.4. Export Compressed Archive (Uncompressed `<= 100 GB`) & MD5 Checksum
 ```bash
 set -o pipefail
-docker save zaic2026_datamate_<team_name>:final | pigz -p 8 > zaic2026_datamate_<team_name>.tar.gz
+docker save zaic2026_datamate_zeplaophobia:final | pigz -p 8 > zaic2026_datamate_zeplaophobia.tar.gz
 
 # Verify uncompressed tar size <= 100 GB (107374182400 bytes)
-pigz -dc zaic2026_datamate_<team_name>.tar.gz | wc -c
+pigz -dc zaic2026_datamate_zeplaophobia.tar.gz | wc -c
 
 # Generate MD5 checksum for Google Drive upload
-md5sum zaic2026_datamate_<team_name>.tar.gz > zaic2026_datamate_<team_name>.tar.gz.md5
-cat zaic2026_datamate_<team_name>.tar.gz.md5
+md5sum zaic2026_datamate_zeplaophobia.tar.gz > zaic2026_datamate_zeplaophobia.tar.gz.md5
+cat zaic2026_datamate_zeplaophobia.tar.gz.md5
 ```
