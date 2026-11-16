@@ -3,6 +3,8 @@ name = "datamate"
 version = "0.1.0"
 description = "Agentic Tabular QA System for Zalo AI Challenge 2026"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.14"
 dependencies = [
     "duckdb==2.0.0",
