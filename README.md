@@ -10,7 +10,7 @@ This repository contains the technical solution for the **DataMate track of Zalo
   - **HF Revision**: `c202236235762e1c871ad0ccb60c8ee5ba337b9a` (`2026-03-02T00:51:43Z`)
   - **License**: `Apache-2.0`
   - **Parameter Count**: `9,653,104,368` (~9.65B `<= 15B` parameter limit, single LLM, no external API or internet calls, no separate embedding/reranker models)
-  - **Precision & Runtime**: Native `bfloat16` weights with `fp8` KV cache (`TRITON_ATTN` backend), `vllm==0.33.0` (`torch==2.14.0+cu130`, `transformers==5.20.2`), `duckdb==2.0.0`, `pandas==2.2.3`
+  - **Precision & Runtime**: Native `bfloat16` weights and `bfloat16` KV cache (`TRITON_ATTN` backend, `max_num_seqs=96`) on `2 × NVIDIA RTX 5090 (32 GB VRAM each, 64 GB total), 512 GB RAM` (with automatic `fp8` fallback on 24 GB GPUs), `vllm==0.33.0` (`torch==2.14.0+cu130`, CUDA 13.0 >= 12.8 for Blackwell `sm_120`, `transformers==5.20.2`), `duckdb==2.0.0`, `pandas==2.2.3`
   - **Manifest**: See [model_manifest.json](model_manifest.json) and [training_code/README.md](training_code/README.md).
 - **Offline Execution Guarantee**: Container runs with `HF_HUB_OFFLINE=1` and `TRANSFORMERS_OFFLINE=1` (`--network none`), reading input read-only from `/data` and writing `/result/submission.jsonl` and per-question JSON logs under `/result/logs/`.
 
@@ -34,7 +34,7 @@ This repository contains the technical solution for the **DataMate track of Zalo
 ├── src/                       # Core inference pipeline, DuckDB sandbox, voting, submission CLI
 ├── tests/                     # Automated unit & regression test suite
 ├── Dockerfile                 # FROM vllm/vllm-openai:v0.33.0, WORKDIR /code, offline ENV
-├── predict.sh                 # Offline BTC entrypoint (bash /code/predict.sh)
+├── predict.sh                 # Offline command entrypoint (bash /code/predict.sh)
 ├── model_manifest.json        # Exact model revision, parameter count, license & config
 ├── requirements.txt           # Pinned data libs matching Colab + vllm==0.33.0 base image
 └── pyproject.toml             # Base data deps + optional [llm] extra for local vs GPU sync
@@ -60,6 +60,7 @@ uv sync --extra llm
 ## 4. Docker Build, Offline Smoke Test & Submission Packaging
 
 ### 4.1. Download Base Model Weights Offline
+
 Download the exact pinned revision of `Qwen/Qwen3.5-9B` into `models/Qwen3.5-9B`:
 
 ```bash
@@ -69,13 +70,15 @@ hf download Qwen/Qwen3.5-9B \
 ```
 
 ### 4.2. Build Image (`linux/amd64`)
+
 Ensure at least ~80 GB free disk space before building:
 
 ```bash
 docker build --platform linux/amd64 -t zaic2026_datamate_zeplaophobia:final .
 ```
 
-### 4.3. Verify Container Layout & Offline Run (BTC Scoring Command)
+### 4.3. Verify Container Layout & Offline Run (Scoring Command)
+
 Test with 2 GPUs, read-only `/data`, writable `/result`, `--shm-size=16g`, and `--network none`:
 
 ```bash
@@ -90,12 +93,14 @@ docker run --rm --gpus '"device=0,1"' --network none --shm-size=16g \
 ```
 
 Verify output format and reproducibility:
+
 ```bash
 python3 -m src.submission check /path/to/output/submission.jsonl \
   --questions /path/to/public_test/questions.jsonl
 ```
 
 ### 4.4. Export Compressed Archive (Uncompressed `<= 100 GB`) & MD5 Checksum
+
 ```bash
 set -o pipefail
 docker save zaic2026_datamate_zeplaophobia:final | pigz -p 8 > zaic2026_datamate_zeplaophobia.tar.gz

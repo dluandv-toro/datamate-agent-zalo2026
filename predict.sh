@@ -42,14 +42,12 @@ else
     OUT="output"
 fi
 
-QUANT="${QUANT:-${4:-none}}"
 K="${K:-${5:-8}}"
 GPU_MEM="${GPU_MEM:-0.92}"
 T="${TIMEOUT_SECONDS:-21000}"
 DEADLINE=$(( T > 900 ? T - 900 : T ))
 FEWSHOT="${FEWSHOT_PATH:-assets/fewshot_bank.jsonl}"
 LORA_PATH="${LORA_DIR:-/code/models/lora}"
-ENGINE="${DATAMATE_ENGINE:-{\"kv_cache_dtype\":\"fp8\",\"max_num_seqs\":128,\"max_num_batched_tokens\":8192,\"attention_backend\":\"TRITON_ATTN\"}}"
 
 if [[ -n "${CUDA_VISIBLE_DEVICES:-}" ]]; then
     IFS=',' read -ra GPU_IDS <<< "${CUDA_VISIBLE_DEVICES}"
@@ -69,6 +67,32 @@ if (( NG < 1 )); then
     NG=1
 fi
 
+read -r GPU_VRAM_GB GPU_CAP_MAJOR GPU_CAP_MINOR <<< "$(CUDA_VISIBLE_DEVICES="${GPU_IDS[0]}" "${PYTHON_BIN}" -c '
+import torch
+if torch.cuda.is_available():
+    p = torch.cuda.get_device_properties(0)
+    print(f"{int(p.total_memory // (1024**3))} {p.major} {p.minor}")
+else:
+    print("32 12 0")
+' 2>/dev/null || echo "32 12 0")"
+GPU_VRAM_GB="${GPU_VRAM_GB:-32}"
+GPU_CAP_MAJOR="${GPU_CAP_MAJOR:-12}"
+GPU_CAP_MINOR="${GPU_CAP_MINOR:-0}"
+
+if (( GPU_VRAM_GB >= 30 )); then
+    QUANT="${QUANT:-${4:-none}}"
+    CONTEXT_LEN="${CONTEXT_LEN:-40960}"
+    ENGINE="${DATAMATE_ENGINE:-{\"max_num_seqs\":96,\"max_num_batched_tokens\":8192,\"attention_backend\":\"TRITON_ATTN\"}}"
+elif (( GPU_CAP_MAJOR > 8 || (GPU_CAP_MAJOR == 8 && GPU_CAP_MINOR >= 9) )); then
+    QUANT="${QUANT:-${4:-fp8}}"
+    CONTEXT_LEN="${CONTEXT_LEN:-40960}"
+    ENGINE="${DATAMATE_ENGINE:-{\"kv_cache_dtype\":\"fp8\",\"max_num_seqs\":64,\"max_num_batched_tokens\":4096,\"attention_backend\":\"TRITON_ATTN\"}}"
+else
+    QUANT="${QUANT:-${4:-none}}"
+    CONTEXT_LEN="${CONTEXT_LEN:-16384}"
+    ENGINE="${DATAMATE_ENGINE:-{\"max_num_seqs\":32,\"max_num_batched_tokens\":4096,\"attention_backend\":\"TRITON_ATTN\"}}"
+fi
+
 echo "=========================================================="
 echo "Starting DataMate Inference Pipeline"
 echo "Model      : ${MODEL}"
@@ -77,6 +101,7 @@ echo "Output Dir : ${OUT}"
 echo "Quant      : ${QUANT}"
 echo "Samples (k): ${K}"
 echo "GPUs       : ${NG} (devices: ${GPU_IDS[*]})"
+echo "GPU Info   : ~${GPU_VRAM_GB}GB VRAM (sm_${GPU_CAP_MAJOR}${GPU_CAP_MINOR}), Context=${CONTEXT_LEN}"
 echo "Engine     : ${ENGINE}"
 echo "=========================================================="
 
@@ -93,7 +118,7 @@ COMMON_ARGS=(
     --think-k 4
     --view-think 4096
     --think-budget 12288
-    --context 40960
+    --context "${CONTEXT_LEN}"
     --max-tokens 2048
     --threshold 0.50
     --gpu-mem "${GPU_MEM}"
