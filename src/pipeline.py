@@ -21,7 +21,7 @@ from .ingest import cleanup_db, entity_hits, load_business, norm, profile, sandb
 from .prompts import NOTES, SYSTEM, SYSTEM_ALT, chat, repair_hint
 from .sqlexec import execute, parse
 from .submission import write_submission
-from .voting import debt_pool, final_answer, top_votes, vote
+from .voting import debt_pool, effective_threshold, final_answer, top_votes, vote
 
 
 def load_questions(a):
@@ -37,6 +37,22 @@ def load_questions(a):
         min(bins, key=lambda x: sum(load[y] for y in x)).append(b)
     shops = sorted(bins[i])
     return [q for q in qs if q["business_id"] in shops], shops
+
+
+def _extract_thinking(ts):
+    """Extract raw reasoning text before </think> from samples that used thinking mode."""
+    out = []
+    for t in ts:
+        if "<think>" in t:
+            body = t.split("</think>")[0] if "</think>" in t else t
+            thought = body.split("<think>", 1)[-1].strip()
+            if thought:
+                out.append(thought)
+        elif "</think>" in t:
+            thought = t.split("</think>", 1)[0].strip()
+            if thought:
+                out.append(thought)
+    return out if out else None
 
 
 @dataclass
@@ -174,8 +190,10 @@ class Pipeline:
             return
         dround = lambda shops, seed: debts.draft(lambda cs, sp, th, **kw: eng.chat(cs, sp, thinking=th, **kw), eng.SamplingParams,
                                                  {b: loaded[b] for b in shops}, self.rulebook, schema_text, k=a.k, think=a.view_think, temperature=0.6, repairs=3, seed=seed)
+        print(f"Drafting debts for {len(ddraft)} shops: {', '.join(ddraft)}", flush=True)
         self.dchecked = {b: r[1] for b, r in dround(ddraft, a.seed).items()}
         if weak := [b for b in ddraft if 2 * top_votes(self.dchecked[b]) < a.k]:
+            print(f"Retrying debt drafts for {len(weak)} weak shops: {', '.join(weak)}", flush=True)
             for b, r in dround(weak, a.seed + 1).items():
                 self.dchecked[b] += r[1]
         print(f"Debt drafts completed in {time.time() - t0:.0f}s", flush=True)
@@ -206,15 +224,15 @@ class Pipeline:
             if sql and len(bad := views.mixed_price_items(db, "v_sales")) >= 2:
                 fixed = views.qty_by_price(sql)
                 try:
-                    views.build(db, fixed)
+                    views._timed_run(db, lambda: views.build(db, fixed), timeout=60, cleanup_prefix="v_")
                     left = views.mixed_price_items(db, "v_sales")
                     if len(left) < len(bad):
                         sql = fixed
                     else:
-                        views.build(db, sql)
+                        views._timed_run(db, lambda: views.build(db, sql), timeout=60, cleanup_prefix="v_")
                     print(f"[views] {b}: price per qty differs on {len(bad)} items -> fixed={sql == fixed}", flush=True)
                 except Exception as e:
-                    views.build(db, sql)
+                    views._timed_run(db, lambda: views.build(db, sql), timeout=60, cleanup_prefix="v_")
                     print(f"[views] {b}: qty_by_price failed ({str(e)[:200]}); keeping original view", flush=True)
         if b in vtexts:
             nk = len(vtexts[b]) or (vfixed[b].get("k") if b in vfixed else 0) or a.k
@@ -231,9 +249,9 @@ class Pipeline:
             dk = dfixed[b].get("k", a.k) if b in dfixed else len(dchecked[b])
             if sqls and (dfixed[b]["used"] if b in dfixed else debts.accept(dfps, dn, dk or a.k)):
                 try:
-                    debts.build(db, sqls)
+                    debts._timed_run(db, lambda: debts.build(db, sqls), timeout=60, cleanup_prefix="v_debt_")
                     debt = debts.describe(dn, dk)
-                except ValueError as e:
+                except Exception as e:
                     print(f"[debts] {b}: rejected: {str(e)[:200]}", flush=True)
             if a.output:
                 (a.output / "logs" / f"_debt_{b}.json").write_text(json.dumps({"agree": dn, "k": dk, "used": bool(debt), "sqls": sqls, "checked": dfps,
@@ -250,9 +268,12 @@ class Pipeline:
 
     def build_chats(self, shop, todo):
         a, bank = self.a, self.bank
+        shown_names = {t["name"] for t in shop.shown.get("tables", [])}
+        hidden_raw = [t for t in shop.meta.get("tables", []) if t["name"] not in shown_names and not t["name"].startswith("v_")]
+        hits_meta = dict(shop.shown, tables=shop.shown.get("tables", []) + hidden_raw)
         for q in todo:
-            q["_hits"] = entity_hits(shop.db, shop.shown, q["question"])
-            q["_periods"] = question_hints(q["question"], q["as_of_date"], shop.db, shop.shown)
+            q["_hits"] = entity_hits(shop.db, hits_meta, q["question"])
+            q["_periods"] = question_hints(q["question"], q["as_of_date"], shop.db, shop.meta)
             q["_oor"] = outside(q["_periods"], data_span(shop.meta))
         return [[chat(s if (shop.view or j == 0) else self.alt_system, shop.ctx, q, fewshot.block(bank.retrieve(q["question"], shop.name, a.fewshot_k, debt=bool(shop.debt))) if bank and shop.view and j == 1 else "")
                  for j, s in enumerate(self.systems)] for q in todo]
@@ -388,7 +409,8 @@ class Pipeline:
         for q, ps, pool in zip(todo, preds, pools):
             voters = [ps[j] for j in pool]
             ans, conf = vote(voters, len(voters), q["question"])
-            out.append((final_answer(ans, conf, self.a.threshold, q["_oor"], self.a.answer_unanswerable), ans, conf))
+            eff_threshold = effective_threshold(ans, voters, self.a.threshold)
+            out.append((final_answer(ans, conf, eff_threshold, q["_oor"], self.a.answer_unanswerable), ans, conf))
         return out
 
     def run(self, qs, shops, loaded, t0):
@@ -414,8 +436,24 @@ class Pipeline:
             per_q = (time.time() - tb) / max(1, len(todo))
             for q, (r, ans, conf), ts, ps, es, cs in zip(todo, self.decide(todo, preds, pools), texts, preds, errs, chats):
                 results[q["id"]] = r
-                rec = {"id": q["id"], "business_id": b, "question": q["question"], "final": r, "vote": ans, "conf": conf,
-                       "elapsed_seconds": round(per_q, 2), "samples": [{"text": t, "pred": pr, "error": e} for t, pr, e in zip(ts, ps, es)]}
+                thoughts = _extract_thinking(ts)
+                codes = [sql for t in ts if (sql := parse(t)[1])]
+                outputs = [pr for pr in ps if pr is not None]
+                rec = {
+                    "id": q["id"],
+                    "business_id": b,
+                    "question": q["question"],
+                    "answer": r,
+                    "final": r,
+                    "vote": ans,
+                    "conf": conf,
+                    "elapsed_ms": max(0, int(round(per_q * 1000))),
+                    "elapsed_seconds": round(per_q, 2),
+                    "thinking": thoughts,
+                    "code": codes,
+                    "output": outputs,
+                    "samples": [{"text": t, "pred": pr, "error": e} for t, pr, e in zip(ts, ps, es)],
+                }
                 if a.save_prompts:
                     rec["prompt_user"] = cs[0][1]["content"]
                 tr.write(json.dumps(rec, ensure_ascii=False, default=str) + "\n")

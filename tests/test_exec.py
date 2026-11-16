@@ -73,12 +73,42 @@ def test_final_answer_concrete_at_half_and_strict_unanswerable():
         "type": "number",
         "answer": 183804607,
     }
-    assert final_answer({"type": "unanswerable"}, conf=0.583, threshold=0.50, answer_unanswerable=True) == {
+    assert final_answer({"type": "unanswerable"}, conf=0.50, threshold=0.50, answer_unanswerable=True) == {
         "type": "abstain",
+    }
+    assert final_answer({"type": "unanswerable"}, conf=0.583, threshold=0.50, answer_unanswerable=True) == {
+        "type": "unanswerable",
     }
     assert final_answer({"type": "unanswerable"}, conf=0.75, threshold=0.50, answer_unanswerable=True) == {
         "type": "unanswerable",
     }
+
+
+def test_execute_fixes_generate_series_table_alias_to_bigint_column():
+    import duckdb
+    from src.sqlexec import execute
+
+    db = duckdb.connect(":memory:")
+    res = execute(
+        db,
+        "TYPE: number\n```sql\n"
+        "SELECT COUNT(*) FROM (SELECT 3::DOUBLE AS periods) c "
+        "CROSS JOIN generate_series(1, CAST(c.periods AS BIGINT)) AS n "
+        "WHERE CAST(DATE '2026-01-01' + n * INTERVAL '1 month' AS DATE) <= DATE '2026-03-01'\n"
+        "```",
+    )
+    assert res == {"type": "number", "answer": 2}
+
+    res2 = execute(
+        db,
+        "TYPE: number\n```sql\n"
+        "SELECT COUNT(*) FROM (SELECT 3::BIGINT AS periods) c "
+        "CROSS JOIN LATERAL generate_series(1, c.periods) n "
+        "WHERE (n - 1) >= 1\n"
+        "```",
+    )
+    assert res2 == {"type": "number", "answer": 2}
+    db.close()
 
 
 def test_to_answer_rejects_empty_and_null_tables():
@@ -265,5 +295,209 @@ def test_debts_build_canonicalizes_customer_name_and_repair_disallows_none():
     assert "ILIKE" in debts.describe(1, 1)
 
 
+def test_v8_debts_autofix_and_multiline_pay_dedup():
+    import duckdb
+    from src import debts
 
+    flags = "FALSE AS is_cancelled, FALSE AS no_debt, TRUE AS is_credit"
+
+    # 1) Auto-fix CAST(... AS order_id), ungrouped alias."col" Binder Error, and trailing ORDER BY
+    db1 = duckdb.connect()
+    db1.execute(
+        'CREATE TABLE raw_o ("Mã" VARCHAR, "Khách" VARCHAR, "Ngày" DATE, "Tiền" DOUBLE);'
+        "INSERT INTO raw_o VALUES ('O1', 'An', '2026-01-01', 100), ('O2', 'Bình', '2026-01-02', 200);"
+    )
+    sql1 = (
+        f'SELECT CAST("Mã" AS order_id) AS order_id, o."Ngày" AS order_date, '
+        f'NULL::VARCHAR AS customer_id, "Khách" AS customer_name, SUM("Tiền") AS total_due, {flags} '
+        f'FROM raw_o o GROUP BY 1, 3, 4 ORDER BY order_date'
+    )
+    pay1 = "SELECT 'O1' AS order_id, DATE '2026-01-01' AS pay_date, 50.0 AS amount"
+    res1 = debts.build(db1, [sql1, pay1])
+    assert res1[0] == 2
+    assert db1.execute("SELECT COUNT(DISTINCT order_id), SUM(order_total) FROM v_debt_orders").fetchone() == (2, 300.0)
+
+    # 2) Order-level multi-line orders_raw (repeated total_due -> MAX)
+    db2 = duckdb.connect()
+    db2.execute("CREATE TABLE t2_o (id VARCHAR, cust VARCHAR, dt DATE, due DOUBLE); CREATE TABLE t2_p (id VARCHAR, dt DATE, paid DOUBLE);")
+    rows_o2 = [(f"O{i}", f"C{i}", "2026-01-05", 100.0) for i in range(20)] * 2
+    rows_p2 = [(f"O{i}", "2026-01-06", 40.0) for i in range(20)]
+    db2.executemany("INSERT INTO t2_o VALUES (?, ?, ?, ?)", rows_o2)
+    db2.executemany("INSERT INTO t2_p VALUES (?, ?, ?)", rows_p2)
+    debts.build(db2, [
+        f"SELECT id AS order_id, dt AS order_date, NULL::VARCHAR AS customer_id, cust AS customer_name, due AS total_due, {flags} FROM t2_o",
+        "SELECT id AS order_id, dt AS pay_date, paid AS amount FROM t2_p",
+    ])
+    assert db2.execute("SELECT SUM(order_total) FROM v_debt_orders").fetchone()[0] == 2000.0
+    assert db2.execute("SELECT SUM(debt) FROM debt_at('2026-02-01')").fetchone()[0] == 1200.0
+
+    # 3) Line-level multi-line orders_raw (distinct line totals sum to order total -> SUM)
+    db3 = duckdb.connect()
+    db3.execute("CREATE TABLE t3_o (id VARCHAR, cust VARCHAR, dt DATE, due DOUBLE); CREATE TABLE t3_p (id VARCHAR, dt DATE, paid DOUBLE);")
+    rows_o3 = [(f"O{i}", f"C{i}", "2026-01-05", 60.0) for i in range(20)] + [(f"O{i}", f"C{i}", "2026-01-05", 40.0) for i in range(20)]
+    rows_p3 = [(f"O{i}", "2026-01-06", 80.0) for i in range(20)]
+    db3.executemany("INSERT INTO t3_o VALUES (?, ?, ?, ?)", rows_o3)
+    db3.executemany("INSERT INTO t3_p VALUES (?, ?, ?)", rows_p3)
+    debts.build(db3, [
+        f"SELECT id AS order_id, dt AS order_date, NULL::VARCHAR AS customer_id, cust AS customer_name, due AS total_due, {flags} FROM t3_o",
+        "SELECT id AS order_id, dt AS pay_date, paid AS amount FROM t3_p",
+    ])
+    assert db3.execute("SELECT SUM(order_total) FROM v_debt_orders").fetchone()[0] == 2000.0
+    assert db3.execute("SELECT SUM(debt) FROM debt_at('2026-02-01')").fetchone()[0] == 400.0
+
+    # 4) pay_raw duplicate payment rows (>5% orders overpaid -> DISTINCT dedup)
+    db4 = duckdb.connect()
+    db4.execute("CREATE TABLE t4_o (id VARCHAR, cust VARCHAR, dt DATE, due DOUBLE); CREATE TABLE t4_p (id VARCHAR, dt DATE, paid DOUBLE);")
+    rows_o4 = [(f"O{i}", f"C{i}", "2026-01-05", 100.0) for i in range(20)]
+    rows_p4 = [(f"O{i}", "2026-01-06", 60.0) for i in range(20)] * 2
+    db4.executemany("INSERT INTO t4_o VALUES (?, ?, ?, ?)", rows_o4)
+    db4.executemany("INSERT INTO t4_p VALUES (?, ?, ?)", rows_p4)
+    debts.build(db4, [
+        f"SELECT id AS order_id, dt AS order_date, NULL::VARCHAR AS customer_id, cust AS customer_name, due AS total_due, {flags} FROM t4_o",
+        "SELECT id AS order_id, dt AS pay_date, paid AS amount FROM t4_p",
+    ])
+    assert db4.execute("SELECT SUM(debt) FROM debt_at('2026-02-01')").fetchone()[0] == 800.0
+
+
+def test_v8_voting_effective_threshold():
+    from src.voting import effective_threshold, vote
+
+    a42 = {"type": "number", "answer": 42}
+    a10 = {"type": "number", "answer": 10}
+    a20 = {"type": "number", "answer": 20}
+    a_un = {"type": "unanswerable"}
+
+    voters_5_3_num = [a42] * 5 + [a10] * 3 + [a20] * 2 + [a_un] * 2
+    t_5_3 = effective_threshold(a42, voters_5_3_num, 0.5)
+    assert t_5_3 <= 5 / 12
+    ans, conf = vote(voters_5_3_num, 12)
+    assert ans == a42 and conf >= t_5_3
+
+    voters_5_4_num = [a42] * 5 + [a10] * 4 + [a_un] * 3
+    t_5_4 = effective_threshold(a42, voters_5_4_num, 0.5)
+    assert t_5_4 == 0.5
+    _, conf_5_4 = vote(voters_5_4_num, 12)
+    assert conf_5_4 < t_5_4
+
+    p12 = {"type": "percent", "answer": 12.5}
+    p10 = {"type": "percent", "answer": 10.0}
+    voters_5_4_pct = [p12] * 5 + [p10] * 4 + [a_un] * 3
+    t_pct = effective_threshold(p12, voters_5_4_pct, 0.5)
+    assert t_pct <= 5 / 12
+    ans_pct, conf_pct = vote(voters_5_4_pct, 12, question="Tăng bao nhiêu %?")
+    assert ans_pct == p12 and conf_pct >= t_pct
+
+    azero = {"type": "number", "answer": 0}
+    voters_zero = [azero] * 5 + [a10] * 3 + [a20] * 4
+    assert effective_threshold(azero, voters_zero, 0.5) == 0.5
+    assert effective_threshold(a_un, [a_un] * 5 + [a42] * 3 + [a10] * 4, 0.5) == 0.5
+
+
+def test_submission_merge_shards_and_cleanup(tmp_path):
+    import json
+    from src import submission
+
+    q_path = tmp_path / "questions.jsonl"
+    q_path.write_text(
+        "\n".join([
+            json.dumps({"id": "q_1", "business_id": "b1", "question": "Q1"}),
+            json.dumps({"id": "q_2", "business_id": "b2", "question": "Q2"}),
+            json.dumps({"id": "q_3", "business_id": "b1", "question": "Q3"}),
+        ]) + "\n",
+        encoding="utf-8",
+    )
+
+    shard_root = tmp_path / "shards"
+    s0 = shard_root / "shard0"
+    s1 = shard_root / "shard1"
+    (s0 / "logs").mkdir(parents=True)
+    (s1 / "logs").mkdir(parents=True)
+
+    # shard0 has q_3 answered and q_1 abstain; shard1 has q_1 answered (must win over abstain)
+    (s0 / "submission.jsonl").write_text(
+        json.dumps({"id": "q_3", "type": "number", "answer": 42}) + "\n"
+        + json.dumps({"id": "q_1", "type": "abstain"}) + "\n",
+        encoding="utf-8",
+    )
+    (s1 / "submission.jsonl").write_text(
+        json.dumps({"id": "q_1", "type": "string", "answer": "OK"}) + "\n",
+        encoding="utf-8",
+    )
+    (s0 / "logs" / "q_3.json").write_text('{"id": "q_3"}', encoding="utf-8")
+    (s1 / "logs" / "q_1.json").write_text('{"id": "q_1"}', encoding="utf-8")
+    (s0 / "trace.jsonl").write_text('{"id": "q_3"}\n', encoding="utf-8")
+    (s1 / "trace.jsonl").write_text('{"id": "q_1"}\n', encoding="utf-8")
+
+    out_dir = tmp_path / "result"
+    merged = submission.merge_shards(out_dir, q_path, shard_root=shard_root, cleanup=True)
+    assert merged == 2
+
+    rows = [json.loads(l) for l in (out_dir / "submission.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert [r["id"] for r in rows] == ["q_1", "q_2", "q_3"]
+    assert rows[0] == {"id": "q_1", "type": "string", "answer": "OK"}
+    assert rows[1] == {"id": "q_2", "type": "abstain"}
+    assert rows[2] == {"id": "q_3", "type": "number", "answer": 42}
+    assert (out_dir / "logs" / "q_1.json").exists()
+    assert (out_dir / "logs" / "q_3.json").exists()
+    assert len((out_dir / "trace.jsonl").read_text(encoding="utf-8").splitlines()) == 2
+    assert not s0.exists() and not s1.exists()
+    assert submission.check(out_dir / "submission.jsonl", q_path) == []
+    submission.main(["check", str(out_dir / "submission.jsonl"), "--questions", str(q_path)])
+
+
+def test_pipeline_extract_thinking_and_btc_log_schema(tmp_path):
+    import json
+    from types import SimpleNamespace
+    import duckdb
+    from src import pipeline
+
+    assert pipeline._extract_thinking(["TYPE: number\n```sql\nSELECT 1\n```"]) is None
+    assert pipeline._extract_thinking([
+        "<think>step 1</think>\nTYPE: number\n```sql\nSELECT 1\n```",
+        "<think>unclosed",
+        "only close</think>\nTYPE: number\n```sql\nSELECT 2\n```",
+    ]) == ["step 1", "unclosed", "only close"]
+
+    db = duckdb.connect(":memory:")
+    db.execute("CREATE TABLE t (x INT); INSERT INTO t VALUES (10)")
+    meta = {"readme": "shop", "tables": [{"name": "t", "rows": 1, "columns": [("x", "INTEGER", None, (10, 10))]}]}
+
+    class DummyEngine:
+        supports_thinking = False
+        def SamplingParams(self, **kw):
+            return kw
+        params = SamplingParams
+        def n_tokens(self, c):
+            return 100
+        def chat(self, chats, sp, **kw):
+            n = sp.get("n", 1)
+            txt = "<think>reason x</think>\nTYPE: number\n```sql\nSELECT SUM(x) FROM t\n```"
+            return [SimpleNamespace(outputs=[SimpleNamespace(text=txt) for _ in range(n)]) for _ in chats]
+
+    data_dir = tmp_path / "data"
+    out_dir = tmp_path / "out"
+    data_dir.mkdir()
+    (data_dir / "rulebook.md").write_text("rule", encoding="utf-8")
+
+    args = SimpleNamespace(
+        data=data_dir, output=out_dir, fewshot=None, fewshot_k=0, k=2, temperature=0.0,
+        threshold=0.5, context=8192, max_tokens=256, hide_raw=False, notes=False,
+        canon_names=False, views="none", view_think=0, views_from=None, repairs=0,
+        lora=None, lora_thinking=False, answer_unanswerable=False, debt_route=False,
+        debt_views=False, save_prompts=False, shard="0/1", think_k=0, think_below=0.75,
+        think_budget=512, deadline=0, seed=0, engine={},
+    )
+    pipe = pipeline.Pipeline(args, engine=DummyEngine())
+    qs = [{"id": "q_btc_1", "business_id": "shop_1", "as_of_date": "2026-05-01", "question": "Tong x?"}]
+    pipe.run(qs, ["shop_1"], {"shop_1": (db, meta)}, 0.0)
+
+    log = json.loads((out_dir / "logs" / "q_btc_1.json").read_text(encoding="utf-8"))
+    for key in ("id", "business_id", "question", "answer", "final", "vote", "conf", "elapsed_ms", "elapsed_seconds", "thinking", "code", "output", "samples"):
+        assert key in log
+    assert log["answer"] == {"type": "number", "answer": 10}
+    assert log["final"] == {"type": "number", "answer": 10}
+    assert isinstance(log["elapsed_ms"], int) and log["elapsed_ms"] >= 0
+    assert log["thinking"] == ["reason x", "reason x"]
+    assert log["code"] == ["SELECT SUM(x) FROM t", "SELECT SUM(x) FROM t"]
+    assert log["output"] == [{"type": "number", "answer": 10}, {"type": "number", "answer": 10}]
 

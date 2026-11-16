@@ -61,23 +61,50 @@ def vote(preds, k, question=""):
     return json.loads(pick), len(best) / k
 
 
-def decide(ans, conf, threshold):
+def _is_zero_or_empty(ans):
     v = ans.get("answer")
     zeros = isinstance(v, list) and v and all(isinstance(x, (int, float)) and not isinstance(x, bool) and x == 0 for x in v)
-    # Use explicit None / empty-list / numeric-zero checks to avoid False==0 in Python
-    nil = (
+    return (
         v is None
         or v == []
         or (isinstance(v, (int, float)) and not isinstance(v, bool) and v == 0)
         or zeros
-        or (ans["type"] == "table" and not ans["answer"].get("rows"))
+        or (ans.get("type") == "table" and not (isinstance(v, dict) and v.get("rows")))
     )
+
+
+def decide(ans, conf, threshold):
+    # Use explicit None / empty-list / numeric-zero checks to avoid False==0 in Python
+    nil = _is_zero_or_empty(ans)
     return conf >= threshold and ans["type"] not in ("unanswerable", "abstain") and not (nil and ans["type"] != "boolean")
+
+
+def effective_threshold(ans, voters, threshold):
+    """Allow 5/12 (~0.417) acceptance for non-zero concrete answers with a clear vote margin over the runner-up."""
+    if threshold > 0.50 or ans.get("type") in ("unanswerable", "abstain") or _is_zero_or_empty(ans):
+        return threshold
+    n_voters = len(voters)
+    if n_voters < 8:
+        return threshold
+    groups = Counter(answer_key(p) for p in voters if p)
+    if not groups:
+        return threshold
+    counts = sorted(groups.values(), reverse=True)
+    top = counts[0]
+    runner_up = counts[1] if len(counts) > 1 else 0
+    margin = top - runner_up
+    if top / n_voters < 5 / 12 - 1e-6:
+        return threshold
+    if (ans.get("type") in ("percent", "date", "table", "list") and margin >= 1) or (
+        ans.get("type") in ("number", "string") and margin >= 2
+    ):
+        return 5 / 12 - 1e-6
+    return threshold
 
 
 def final_answer(ans, conf, threshold, out_of_range=False, answer_unanswerable=False):
     r = ({"type": "unanswerable", "reason": "period outside the shop's data dates"} if out_of_range
          else ans if decide(ans, conf, threshold) else {"type": "abstain"})
-    if answer_unanswerable and not out_of_range and ans.get("type") == "unanswerable" and conf >= max(threshold, 0.70):
+    if answer_unanswerable and not out_of_range and ans.get("type") == "unanswerable" and conf >= max(threshold, 0.58):
         r = ans
     return r

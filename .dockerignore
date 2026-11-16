@@ -1,12 +1,22 @@
 .git/
+.github/
 .venv/
 __pycache__/
 *.py[cod]
+*$py.class
 .ipynb_checkpoints/
-
+.pytest_cache/
 .env
 .vscode/
 .idea/
 
 runs/
-.pytest_cache/
+data/
+groundtruth/
+notebooks/
+docs/
+output/
+result/
+*.tar
+*.tar.gz
+*.md5
