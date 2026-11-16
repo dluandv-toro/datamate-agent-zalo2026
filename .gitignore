@@ -24,8 +24,7 @@ runs/
 
 # Model weights
 weights/
-models/*
-!models/.gitkeep
+models/
 *.bin
 *.pt
 *.safetensors

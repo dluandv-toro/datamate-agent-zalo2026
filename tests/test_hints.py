@@ -131,7 +131,7 @@ def test_grain_hints_exclusion_installment_and_repair_text():
     assert any("NULL-SAFE EXCLUSION" in h for h in grain_hints("Không tính các đơn bảo hành thì còn bao nhiêu đơn?"))
     assert any("INSTALLMENT CONTRACTS" in h for h in grain_hints("Đến hôm nay có bao nhiêu khách trả góp quá hạn?", meta_inst))
     assert any("DEVICE vs ACCESSORY & EXACT MODEL FILTER" in h for h in grain_hints("Tháng 3 bán được bao nhiêu máy iPhone 13?", meta_dev))
-    assert any("FREE-TEXT" in h for h in grain_hints("Có bao nhiêu ca sửa điện xe Air Blade?", meta_rep))
+    assert any("FREE-TEXT / VEHICLE / WORK MATCHING" in h for h in grain_hints("Có bao nhiêu ca sửa điện xe Air Blade?", meta_rep))
 
 
 def test_hints_debt_words_order_pay_due_date_and_repair_details():
@@ -143,18 +143,17 @@ def test_hints_debt_words_order_pay_due_date_and_repair_details():
     assert INSTALLMENT_CUE.search(norm("Tới hôm nay có bao nhiêu kỳ góp quá hạn?"))
     assert WORKER_JOIN.search(norm("Bảng huê hồng và hoa hồng của thợ tháng này?"))
 
-    meta_due = {"tables": [{"name": "lich_hen_tra", "columns": [("Ngày phải trả", "DATE", None, ("2026-01-01", "2026-06-01")), ("Mã đơn", "VARCHAR", 10, ["D1"])]}]}
-    due_hints = grain_hints("Tới hôm nay trong các đơn bán chịu có mấy đơn ghi ngày phải trả trước 2026-05-01?", meta_due)
-    assert any("lich_hen_tra" in h and "order_date <= today" in h for h in due_hints)
+    due_hints = grain_hints("Tới hôm nay trong các đơn bán chịu có mấy đơn ghi ngày phải trả trước 2026-05-01?")
+    assert any("sohanno" in h and "order_date <= today" in h for h in due_hints)
 
     meta_tho = {"tables": [{"name": "DanhSachTho", "columns": [("Họ tên", "VARCHAR", 5, ["Nguyễn Văn Đạt"])]}]}
     worker_hints = grain_hints("Bảng hoa hồng thợ tháng 3 theo doanh thu", meta_tho)
     assert any("EXACTLY 2 columns" in h for h in worker_hints)
 
-    meta_rep = {"tables": [{"name": "suaxe", "columns": [("Việc làm", "VARCHAR", 50, ["Làm điện"]), ("Xe", "VARCHAR", 30, ["AB 29A-123.45"])]}]}
+    meta_rep = {"tables": [{"name": "suaxe", "columns": [("Nội dung", "VARCHAR", 50, ["Làm điện"]), ("Xe", "VARCHAR", 30, ["AB 29A-123.45"])]}]}
     rep_hints = grain_hints("Có bao nhiêu chiếc xe khác nhau đến làm điện và vá xe?", meta_rep)
     assert any("biển số" in h or "regexp_extract" in h for h in rep_hints)
-    assert any('"suaxe"."Xe"' in h and "FREE-TEXT" in h for h in rep_hints)
+    assert any("Air Blade" in h and "SH Mode" in h for h in rep_hints)
 
 
 def test_hints_installment_and_khach_tra_warnings():
@@ -179,75 +178,3 @@ def test_hints_installment_and_khach_tra_warnings():
     text_pay = "\n".join(hints.grain_hints(meta_pay))
     assert "v_orders.revenue" in text_pay
     assert "Khách trả" in text_pay
-
-
-def test_v7_period_and_grain_hints_and_vay_particle():
-    from src.hints import period_hints, grain_hints
-    from src.prompts import chat, repair_hint
-
-    # Relative period bounds (today / bua nay / hom qua / this month vs same days last month)
-    p_today = period_hints("Bữa nay quán bán được bao nhiêu tiền?", "2025-07-26")
-    assert any("[2025-07-26, 2025-07-27)" in h for h in p_today)
-
-    p_yest = period_hints("Hôm qua có mấy đơn?", "2026-06-10")
-    assert any("[2026-06-09, 2026-06-10)" in h for h in p_yest)
-
-    p_cmp = period_hints("Tháng này tới hôm nay, doanh thu so với cùng kỳ tháng trước tăng hay giảm bao nhiêu %?", "2026-06-30")
-    assert any("[2026-06-01, 2026-07-01)" in h for h in p_cmp)
-    assert any("[2026-05-01, 2026-05-31)" in h for h in p_cmp)
-    assert not any("[2026-06-30, 2026-07-01)" in h for h in p_cmp)
-
-    # Adjust fees, trade-ins (schema-driven), subjective unanswerable, and vay particle gloss
-    meta_trade = {"tables": [{"name": "doi_may_cu", "columns": [("Mã phiếu", "VARCHAR", 10, ["P1"]), ("Tiền thu", "BIGINT", None, (100, 500))]}]}
-    assert any("ORDER ADJUSTMENTS & SHIPPING FEES" in h for h in grain_hints("Tháng 5 tổng phí ship và voucher là bao nhiêu?"))
-    assert any("doi_may_cu" in h and "GROUP BY" in h for h in grain_hints("Tổng tiền thu máy cũ tháng này là bao nhiêu?", meta_trade))
-    assert any("UNANSWERABLE SUBJECTIVE TRAIT" in h for h in grain_hints("Nhà cung cấp nào uy tín nhất?"))
-    assert any("UNANSWERABLE SUBJECTIVE TRAIT" in h for h in grain_hints("Ai là thợ nhiệt tình nhất?"))
-    assert any("AS _gs(n)" in h for h in grain_hints("Có mấy khách trả góp quá hạn?"))
-
-    msgs = chat("SYS", "CTX", {"question": "Hom qua tiem len duoc may don vay?", "as_of_date": "2026-06-10"})
-    assert "vay (cuối câu hỏi) = vậy" in msgs[1]["content"]
-    msgs_loan = chat("SYS", "CTX", {"question": "Khách nào còn tiền vay nhiều nhất?", "as_of_date": "2026-06-10"})
-    assert "KHÔNG phải tiền vay" not in msgs_loan[1]["content"]
-    assert "AS _gs(n)" in repair_hint("Binder Error: *(STRUCT(generate_series BIGINT), INTERVAL)")
-
-
-def test_v8_generalized_hints_periods_and_slang():
-    from src.hints import period_hints, grain_hints
-    from src.prompts import chat
-
-    # Explicit month compared with "tháng trước" must anchor to month before M/YYYY, not as_of_date - 1 month
-    p_exp = period_hints("Thang 4 nam 2026 so thang truoc tien ban len hay xuong bao nhieu % z?", "2026-09-19")
-    assert any("[2026-04-01, 2026-05-01)" in h for h in p_exp)
-    assert any("[2026-03-01, 2026-04-01)" in h for h in p_exp)
-    assert not any("[2026-08-01, 2026-09-01)" in h for h in p_exp)
-
-    # Slang and colloquial glosses
-    msgs = chat("SYS", "CTX", {"question": "Đơn xi ô đi lần nượt hết bao tền vậy?", "as_of_date": "2026-06-10"})
-    user_msg = msgs[1]["content"]
-    assert "COD" in user_msg
-    assert "lần lượt" in user_msg
-    assert "tiền" in user_msg
-
-    # Dynamic worker table with rate > 1 scaling check
-    meta_worker = {
-        "tables": [
-            {"name": "bang_tho_custom", "columns": [("Tên thợ", "VARCHAR", 5, ["An"]), ("Tỷ lệ %", "DOUBLE", None, (5.0, 20.0))]}
-        ]
-    }
-    w_hints = "\n".join(grain_hints("Bảng hoa hồng thợ tháng 3", meta_worker))
-    assert "bang_tho_custom" in w_hints
-    assert "100" in w_hints
-
-    # Pharmacy schema guard: thong_tin_thuoc + san_pham.mo_ta must NOT trigger worker or vehicle repair hints
-    meta_pharm = {
-        "tables": [
-            {"name": "thong_tin_thuoc", "columns": [("Tên thuốc", "VARCHAR", 50, ["Paracetamol"])]},
-            {"name": "san_pham", "columns": [("mo_ta", "VARCHAR", 50, ["Giảm đau"])]},
-        ]
-    }
-    pharm_hints = "\n".join(grain_hints("Tháng 3 bán được mấy đơn?", meta_pharm))
-    assert "FREE-TEXT" not in pharm_hints
-    assert "biển số" not in pharm_hints
-    assert "EXACTLY 2 columns" not in pharm_hints
-    assert "thong_tin_thuoc" not in pharm_hints

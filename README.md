@@ -1,109 +1,276 @@
 # DataMate: Agentic Tabular QA System (Zalo AI Challenge 2026)
 
-This repository contains the technical solution for the **DataMate track of Zalo AI Challenge 2026**: an offline, multi-sample Text-to-SQL agent over heterogeneous Vietnamese retail tables (SQLite, multi-sheet Excel, and CSV) executed in a DuckDB sandbox.
+This repository contains the technical solution for the **DataMate track of Zalo AI Challenge 2026**. The goal is to build an autonomous agentic system capable of answering natural language business queries in Vietnamese over heterogeneous and messy tabular datasets (SQLite, multi-sheet Excel, and CSV) under strict offline execution constraints.
 
 ---
 
-## 1. Model Manifest & Competition Compliance (BTC Section 8)
+## 1. System Overview
 
-- **Foundation LLM**: `Qwen/Qwen3.5-9B`
-  - **HF Revision**: `c202236235762e1c871ad0ccb60c8ee5ba337b9a` (`2026-03-02T00:51:43Z`)
-  - **License**: `Apache-2.0`
-  - **Parameter Count**: `9,653,104,368` (~9.65B `<= 15B` parameter limit, single LLM, no external API or internet calls, no separate embedding/reranker models)
-  - **Precision & Runtime**: Native `bfloat16` weights with `fp8` KV cache (`TRITON_ATTN` backend), `vllm==0.33.0` (`torch==2.14.0+cu130`, `transformers==5.20.2`), `duckdb==2.0.0`, `pandas==2.2.3`
-  - **Manifest**: See [model_manifest.json](model_manifest.json) and [training_code/README.md](training_code/README.md).
-- **Offline Execution Guarantee**: Container runs with `HF_HUB_OFFLINE=1` and `TRANSFORMERS_OFFLINE=1` (`--network none`), reading input read-only from `/data` and writing `/result/submission.jsonl` and per-question JSON logs under `/result/logs/`.
+### 1.1. End-to-End Automation
+
+- Automatically processes input data, analyzes questions, generates SQL queries, and executes them in a secure sandbox environment.
+- Requires no manual intervention throughout the reasoning and inference process.
 
 ### 1.2. Schema Pruning
 
-## 2. Architecture & Project Structure
+- Addresses context overflow issues when dealing with large and complex databases.
+- The `src/schema.py` module automatically filters out irrelevant and system tables, compresses lookup table signatures, and limits string value samples.
+- Reduces the schema representation from over **45K characters to less than 7.7K characters (~1.9K tokens)**, ensuring it consistently fits within the model's context window.
 
-1. **Multi-format Ingestion (`src/ingest.py`, `src/schema.py`)**: Loads `.sqlite`, `.xlsx` (`openpyxl`/`python-calamine`), and `.csv` into in-memory DuckDB tables, canonicalizes Vietnamese spelling/unit variations, and prunes large schemas to fit prompt context cleanly.
-2. **Dynamic Canonical Views & Debt Layer (`src/views.py`, `src/debts.py`)**: Per shop, drafts `v_sales` / `v_orders` views and `debt_at` / `debt_new` / `debt_repaid` DuckDB macros using execution-based self-consistency and watchdog timeouts.
-3. **Hybrid SQL Generation & Voting (`src/pipeline.py`, `src/prompts.py`, `src/hints.py`, `src/sqlexec.py`, `src/voting.py`)**:
-   - Generates `k=8` non-thinking SQL candidates across dual prompts (`SYSTEM` + retrieved training few-shot examples from `assets/fewshot_bank.jsonl`), auto-repairs SQL errors up to 3 turns, and routes hard/debt questions to `think_k=4` thinking samples.
-   - Aggregates valid candidates via consensus voting with `effective_threshold` (`0.50` / `5/12` conditional margin) and out-of-range unanswerable checks.
-4. **Multi-GPU Data Parallelism (`predict.sh`, `src/submission.py`)**: Auto-detects available GPUs (e.g. `2 × RTX 5090 32 GB`), launches 1 shop-sharded worker per GPU (`--shard i/N`), merges shard predictions/logs via `python3 -m src.submission merge`, and verifies submission schema with `python3 -m src.submission check`.
+### 1.3. Consensus Voting
+
+- Generates **K candidate SQL queries** using two independent system prompts.
+- Automatically detects and repairs SQL errors within a DuckDB sandbox environment.
+- Uses majority voting to select reliable SQL candidates and selectively abstains when the consensus threshold is not met.
+- Applies additional safeguards for empty or invalid query results while preserving legitimate zero-valued answers.
+
+---
+
+## 2. Project Structure
 
 ```text
 .
 ├── assets/
-│   └── fewshot_bank.jsonl     # Verified training-set Text-to-SQL few-shot bank
-├── models/                    # Local offline model weights (models/Qwen3.5-9B)
-├── training_code/             # Training status & reproducibility documentation
-├── src/                       # Core inference pipeline, DuckDB sandbox, voting, submission CLI
-├── tests/                     # Automated unit & regression test suite
-├── Dockerfile                 # FROM vllm/vllm-openai:v0.33.0, WORKDIR /code, offline ENV
-├── predict.sh                 # Offline BTC entrypoint (bash /code/predict.sh)
-├── model_manifest.json        # Exact model revision, parameter count, license & config
-├── requirements.txt           # Pinned data libs matching Colab + vllm==0.33.0 base image
-└── pyproject.toml             # Base data deps + optional [llm] extra for local vs GPU sync
+│   └── fewshot_bank.jsonl         # Example bank extracted from the training set
+├── docs/
+│   ├── architecture.md            # Detailed technical architecture documentation
+│   └── *.md                       # EDA reports for individual shops
+├── notebooks/
+│   ├── 01_eda_business_101_106.ipynb
+│   ├── 02_eda_questions_answers.ipynb
+│   └── 03_kaggle_inference.ipynb   # Inference notebook for Kaggle GPU
+├── src/
+│   ├── __init__.py
+│   ├── utils.py                   # String processing, Vietnamese normalization, SQL identifier quoting
+│   ├── schema.py                  # Schema profiler and context-aware schema pruning
+│   ├── ingest.py                  # Multi-format data ingestion (CSV, XLSX, SQLite) into DuckDB
+│   ├── views.py                   # Dynamic generation of standardized sales views (v_sales, v_orders)
+│   ├── debts.py                   # Dynamic generation of debt calculation macros (debt_at)
+│   ├── hints.py                   # Date range extraction, intent detection, and entity matching
+│   ├── prompts.py                 # Dual system prompts, user context, and SQL repair hints
+│   ├── fewshot.py                 # Retrieval of standardized few-shot examples from the training set
+│   ├── llm.py                     # vLLM wrapper (multiprocess spawning, AWQ/GPTQ support)
+│   ├── sqlexec.py                 # DuckDB sandbox execution, type coercion, and SQL linting
+│   ├── voting.py                  # Majority voting and safe abstention mechanism
+│   ├── pipeline.py                # End-to-end orchestration: Shop -> Question -> Submission
+│   ├── predict.py                 # Main CLI entry point
+│   └── submission.py              # Submission validation and submission.jsonl generation
+├── tests/
+│   ├── test_schema.py             # Tests for schema compression and prompt length control
+│   └── test_exec.py               # Tests for voting and abstention logic
+├── data/                           # Input datasets (not included in the repository)
+├── runs/                           # Generated predictions and inference outputs
+├── .dockerignore
+├── .gitignore
+├── .python-version                # Python version configuration
+├── pyproject.toml                 # Project metadata and dependencies
+├── uv.lock                        # Locked dependency versions
+├── requirements.txt               # pip-compatible dependency list
+├── Dockerfile                     # Docker configuration for Private Test evaluation
+└── README.md
 ```
+
+### EDA notebooks and reports
+
+Use lowercase `snake_case` names without sequence prefixes. Each business range shares the same stem: `notebooks/eda_business_<start>_<end>.ipynb` and `docs/eda_business_<start>_<end>.md`. Question–answer notebooks use `eda_questions_answers_<start>_<end>.ipynb`.
+
+- Businesses 101–106: [notebook](notebooks/eda_business_101_106.ipynb), [report](docs/eda_business_101_106.md), [question–answer notebook](notebooks/eda_questions_answers_101_106.ipynb).
+- Businesses 107–112: [notebook](notebooks/eda_business_107_112.ipynb), [report](docs/eda_business_107_112.md).
+- Businesses 113–118: [notebook](notebooks/eda_business_113_118.ipynb), [report](docs/eda_business_113_118.md).
+- Businesses 125–130: [notebook](notebooks/eda_business_125_130.ipynb), [report](docs/eda_business_125_130.md).
 
 ---
 
-## 3. Local Development & Testing (`uv`)
+## 3. Quickstart with uv
 
-Data/unit tests do not require downloading CUDA/vLLM locally because `vllm`, `torch`, and `transformers` are scoped under `[project.optional-dependencies] llm`:
+### 3.1. Prerequisites
+
+- Python 3.12
+- [uv](https://docs.astral.sh/uv/) package manager
+- Git
+
+Install uv if it is not already available:
 
 ```bash
-# Lightweight local test environment
+# Linux / macOS
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+### 3.2. Clone the Repository
+
+```bash
+git clone https://github.com/dluandv-toro/datamate-agent-zalo2026.git
+cd datamate-agent-zalo2026
+```
+
+### 3.3. Environment Setup
+
+The project uses Python 3.12, managed through `.python-version`.
+
+Install dependencies and synchronize the environment:
+
+```bash
 uv sync
-uv run pytest -v tests/
+```
 
-# Full GPU inference environment (on CUDA 13 machine)
-uv sync --extra llm
+`uv` automatically creates the `.venv` virtual environment and installs the dependencies specified in `pyproject.toml` and `uv.lock`.
+
+### 3.4. Dependency Management
+
+This project uses `uv` as its primary Python package and dependency manager.
+
+| File | Purpose |
+| --- | --- |
+| `pyproject.toml` | Project metadata and dependency declarations |
+| `uv.lock` | Exact dependency versions for reproducible environments |
+| `requirements.txt` | Dependency list for pip-based environments |
+| `.python-version` | Specifies the Python version used by the project |
+
+Common dependency management commands:
+
+```bash
+# Add a dependency
+uv add pandas
+
+# Add a development dependency
+uv add --dev pytest
+
+# Remove a dependency
+uv remove pandas
+
+# Synchronize the environment
+uv sync
+
+# Inspect installed dependencies
+uv tree
+```
+
+If a pip-compatible dependency file is required, export it from the lockfile:
+
+```bash
+uv export --format requirements-txt --output-file requirements.txt
 ```
 
 ---
 
-## 4. Docker Build, Offline Smoke Test & Submission Packaging
+## 4. Hardware Requirements
 
-### 4.1. Download Base Model Weights Offline
-Download the exact pinned revision of `Qwen/Qwen3.5-9B` into `models/Qwen3.5-9B`:
+### 4.1. Software Requirements
 
-```bash
-huggingface-cli download Qwen/Qwen3.5-9B \
-  --revision c202236235762e1c871ad0ccb60c8ee5ba337b9a \
-  --local-dir models/Qwen3.5-9B
-```
+- Python 3.12
+- CUDA-compatible PyTorch installation
+- vLLM with compatible CUDA and GPU dependencies
+- DuckDB for SQL execution and data processing
 
-### 4.2. Build Image (`linux/amd64`)
-Ensure at least ~80 GB free disk space before building:
+### 4.2. Hardware Requirements
 
-```bash
-docker build --platform linux/amd64 -t zaic2026_datamate_<team_name>:final .
-```
+- An NVIDIA GPU is recommended for local LLM inference.
+- GPU memory must be sufficient for the selected model, quantization configuration, and inference context length.
+- The model weights must be available locally before offline inference begins.
 
-### 4.3. Verify Container Layout & Offline Run (BTC Scoring Command)
-Test with 2 GPUs, read-only `/data`, writable `/result`, `--shm-size=16g`, and `--network none`:
+### 4.3. Verify GPU Availability
+
+Check whether PyTorch can access the CUDA device:
 
 ```bash
-docker run --rm --network none --entrypoint "" \
-  zaic2026_datamate_<team_name>:final find /code -maxdepth 2
-
-docker run --rm --gpus '"device=0,1"' --network none --shm-size=16g \
-  --entrypoint bash \
-  -v /path/to/public_test:/data:ro \
-  -v /path/to/output:/result \
-  zaic2026_datamate_<team_name>:final /code/predict.sh
+uv run python -c "import torch; print(torch.cuda.is_available())"
 ```
 
-Verify output format and reproducibility:
+For additional GPU information:
+
 ```bash
-python3 -m src.submission check /path/to/output/submission.jsonl \
-  --questions /path/to/public_test/questions.jsonl
+nvidia-smi
 ```
 
-### 4.4. Export Compressed Archive (Uncompressed `<= 100 GB`) & MD5 Checksum
+**Note:** Installing the Python dependencies does not automatically guarantee GPU compatibility. PyTorch, CUDA, and vLLM versions must be compatible with the target hardware and runtime environment.
+
+---
+
+## 5. Usage
+
+### 5.1. Dataset Preparation
+
+Competition datasets are not included in this repository.
+
+Place the provided datasets in the `data/` directory before running inference.
+
+Example:
+
+```text
+data/
+└── public_test/
+    ├── ...
+```
+
+The ingestion module supports heterogeneous tabular data formats, including:
+
+- SQLite databases
+- Multi-sheet Excel workbooks (`.xlsx`)
+- CSV files
+
+### 5.2. Run Unit Tests
+
+Execute the test suite:
+
 ```bash
-set -o pipefail
-docker save zaic2026_datamate_<team_name>:final | pigz -p 8 > zaic2026_datamate_<team_name>.tar.gz
-
-# Verify uncompressed tar size <= 100 GB (107374182400 bytes)
-pigz -dc zaic2026_datamate_<team_name>.tar.gz | wc -c
-
-# Generate MD5 checksum for Google Drive upload
-md5sum zaic2026_datamate_<team_name>.tar.gz > zaic2026_datamate_<team_name>.tar.gz.md5
-cat zaic2026_datamate_<team_name>.tar.gz.md5
+uv run pytest tests/
 ```
+
+The tests cover schema compression, prompt length control, SQL execution, voting, and abstention logic.
+
+### 5.3. Run Inference via CLI
+
+Run the inference pipeline using:
+
+```bash
+uv run python -m src.predict \
+    --data data/public_test \
+    --output runs/public_run \
+    --model Qwen/Qwen2.5-Coder-14B-Instruct-AWQ \
+    --k 8 \
+    --threshold 0.5 \
+    --quant awq \
+    --context 16384
+```
+
+### 5.4. CLI Arguments
+
+| Argument | Description |
+| --- | --- |
+| `--data` | Directory containing input datasets and questions |
+| `--output` | Directory for generated predictions and outputs |
+| `--model` | Hugging Face model identifier or local model path |
+| `--k` | Number of candidate SQL queries generated |
+| `--threshold` | Minimum consensus ratio required to accept an answer |
+| `--quant` | Model quantization configuration |
+| `--context` | Maximum model context length |
+
+**Note:** The model weights must be downloaded and prepared in advance. For strictly offline execution, use a local model path and ensure that all required model files and dependencies are available before starting inference.
+
+---
+
+## 6. Competition Compliance
+
+### 6.1. Model Parameters
+
+Uses `Qwen2.5-Coder-14B-Instruct-AWQ` (14.7B parameters), complying with the **15B parameter limit** specified in Technical Rule No. 2.
+
+### 6.2. Fully Offline Execution
+
+- No external API calls are made during the inference process.
+- Model weights and dependencies are prepared before offline execution.
+- All data processing, SQL generation, execution, and answer selection take place within the local execution environment.
+
+### 6.3. Transparency and Reproducibility
+
+- The solution is implemented using modular, standalone Python source files.
+- Dependencies are managed through `uv` and locked using `uv.lock`.
+- The modular architecture makes the codebase easier to inspect, audit, maintain, and reproduce.
+
+---
+
+## 7. License
+
+This repository is developed as a technical solution for **Zalo AI Challenge 2026**.
+
+Please refer to the competition rules and dataset usage policies when using or redistributing any competition-related materials.

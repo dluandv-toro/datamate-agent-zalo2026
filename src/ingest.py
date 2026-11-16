@@ -146,23 +146,6 @@ def prepare(df, year=None):
             df.insert(df.columns.get_loc(c) + 1, f"{c} (đơn vị ghi kèm)", qty[1].astype("string"))
             continue
         df[c] = t
-    # Coalesce dedicated unit column and inline "(đơn vị ghi kèm)" unit column when both exist on a table
-    inline_cols = [
-        c for c in df.columns
-        if str(c).endswith(" (đơn vị ghi kèm)")
-        and re.search(r"(^|_)(so_luong|sl|sluong|slg)(_|$)", ckey(str(c).removesuffix(" (đơn vị ghi kèm)")))
-        and pd.api.types.is_string_dtype(df[c])
-    ]
-    unit_cols = [
-        c for c in df.columns
-        if not str(c).endswith(" (đơn vị ghi kèm)")
-        and re.search(r"^(don_vi|don_vi_tinh|dvt|unit|dv)$", ckey(c))
-        and pd.api.types.is_string_dtype(df[c])
-    ]
-    if inline_cols and unit_cols:
-        ucol, icol = unit_cols[0], inline_cols[0]
-        df[ucol] = df[ucol].fillna(df[icol].astype("string"))
-        df[icol] = df[icol].fillna(df[ucol].astype("string"))
     # Rulebook §8: continuation lines of a grouped order leave order-level cells blank -> copy from first line
     ids = sorted((c for c in df.columns if re.search(ORDER_ID, ckey(c))), key=lambda c: ckey(c) == "stt")  # STT last
     if ids and len(df) and df[ids[0]].iloc[0] is not pd.NA and pd.notna(df[ids[0]].iloc[0]):

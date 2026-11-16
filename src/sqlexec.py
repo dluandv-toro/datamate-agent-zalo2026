@@ -40,32 +40,14 @@ def cell(v):
 
 
 def run_sql(db, sql, timeout=20):
-    done = threading.Event()
-    timed_out = False
-
-    def _watchdog():
-        nonlocal timed_out
-        if not done.wait(timeout):
-            timed_out = True
-            while not done.is_set():
-                try:
-                    db.interrupt()
-                except Exception:
-                    pass
-                if done.wait(0.1):
-                    break
-
-    watcher = threading.Thread(target=_watchdog, daemon=True)
-    watcher.start()
+    timer = threading.Timer(timeout, db.interrupt)
+    timer.start()
     try:
         cur = db.execute(sql)
         names = [c[0] for c in cur.description]
         rows = cur.fetchmany(2001)
-        if timed_out:
-            raise TimeoutError(f"SQL query timed out after {timeout}s")
     finally:
-        done.set()
-        watcher.join(timeout=0.5)
+        timer.cancel()
     if len(rows) > 2000:
         raise ValueError("result too large")
     return names, [[cell(v) for v in r] for r in rows]
@@ -120,56 +102,6 @@ def has_debt_layer(db):
         return False
 
 
-_CLAUSE_KW = {
-    "where", "on", "using", "cross", "inner", "left", "right", "full", "natural",
-    "join", "group", "order", "having", "qualify", "limit", "offset", "union",
-    "intersect", "except", "window", "values", "set", "from", "select",
-}
-
-
-def _fix_table_series_aliases(sql):
-    """Rewrite `JOIN|FROM|, [LATERAL] generate_series|range(...) [AS] n` -> `... AS n(n)` so `n` is BIGINT, not STRUCT."""
-    pat = re.compile(r"(?i)(\b(?:join|from)\s+(?:lateral\s+)?|,\s*(?:lateral\s+)?)(generate_series|range)\s*\(")
-    out, i = [], 0
-    while True:
-        m = pat.search(sql, i)
-        if not m:
-            out.append(sql[i:])
-            break
-        depth, j, in_sq, in_dq = 1, m.end(), False, False
-        while j < len(sql) and depth > 0:
-            ch = sql[j]
-            if in_sq:
-                if ch == "'":
-                    in_sq = False
-            elif in_dq:
-                if ch == '"':
-                    in_dq = False
-            elif ch == "'":
-                in_sq = True
-            elif ch == '"':
-                in_dq = True
-            elif ch == "(":
-                depth += 1
-            elif ch == ")":
-                depth -= 1
-            j += 1
-        if depth != 0:
-            out.append(sql[i:m.end()])
-            i = m.end()
-            continue
-        am = re.match(r"(?is)^(\s+(?:(as)\s+)?([a-zA-Z_]\w*))\b(?!\s*\()", sql[j:])
-        if am and (am.group(2) or am.group(3).lower() not in _CLAUSE_KW):
-            alias = am.group(3)
-            out.append(sql[i:j])
-            out.append(f" AS {alias}({alias})")
-            i = j + len(am.group(1))
-        else:
-            out.append(sql[i:j])
-            i = j
-    return "".join(out)
-
-
 def execute(db, text, question=""):
     kind, sql = parse(text)
     if kind not in TYPES:
@@ -179,7 +111,6 @@ def execute(db, text, question=""):
     if not sql or not re.match(r"(?is)\s*(with|select|from)\b", sql) or re.search(r"(?i)\b(insert|update|delete|create|drop|alter|copy|attach|detach|install|load|pragma|export|import|read_csv|read_parquet|read_json|read_blob|parquet_scan|scan_csv|glob)\b", sql):
         raise ValueError("need one read-only SELECT query in ```sql``` (no write or file-reading operations)")
     sql = re.sub(r'"(%[^"]*)"', r"'\1'", sql)
-    sql = _fix_table_series_aliases(sql)
     qn = norm(question) if question else ""
     if kind == "percent" and question.strip() and not (PERCENT_CUE.search(question) or PERCENT_CUE.search(qn)):
         raise ValueError("this question does not ask for a percentage (TYPE: percent); use TYPE: number for counts, quantities or money")
