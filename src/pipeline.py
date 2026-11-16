@@ -254,11 +254,11 @@ class Pipeline:
                 except Exception as e:
                     print(f"[debts] {b}: rejected: {str(e)[:200]}", flush=True)
             if a.output:
-                (a.output / "logs" / f"_debt_{b}.json").write_text(json.dumps({"agree": dn, "k": dk, "used": bool(debt), "sqls": sqls, "checked": dfps,
-                                                                             "errors": [e for fp, e in dchecked.get(b, []) if fp is None]}, ensure_ascii=False, indent=1), encoding="utf-8")
+                (a.output / f"_debt_{b}.json").write_text(json.dumps({"agree": dn, "k": dk, "used": bool(debt), "sqls": sqls, "checked": dfps,
+                                                                     "errors": [e for fp, e in dchecked.get(b, []) if fp is None]}, ensure_ascii=False, indent=1), encoding="utf-8")
             print(f"[debts] {b}: {dn}/{dk} agree, used={bool(debt)}", flush=True)
         if a.output:
-            (a.output / "logs" / f"_views_{b}.json").write_text(json.dumps(vinfo, ensure_ascii=False, indent=1), encoding="utf-8")
+            (a.output / f"_views_{b}.json").write_text(json.dumps(vinfo, ensure_ascii=False, indent=1), encoding="utf-8")
         shown, raw_note = meta, ""
         if a.hide_raw and view:
             shown, raw_note = views.hide_raw(db, meta, sql)
@@ -450,8 +450,8 @@ class Pipeline:
                     "elapsed_ms": max(0, int(round(per_q * 1000))),
                     "elapsed_seconds": round(per_q, 2),
                     "thinking": thoughts,
-                    "code": codes,
-                    "output": outputs,
+                    "code": codes or None,
+                    "output": outputs or None,
                     "samples": [{"text": t, "pred": pr, "error": e} for t, pr, e in zip(ts, ps, es)],
                 }
                 if a.save_prompts:

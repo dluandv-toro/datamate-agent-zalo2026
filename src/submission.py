@@ -97,7 +97,12 @@ def merge_shards(out: Path, questions: Path, shard_root: Path | None = None, cle
         logs_dir = s / "logs"
         if logs_dir.exists():
             for f in sorted(logs_dir.glob("*.json")):
-                shutil.copy2(f, out / "logs" / f.name)
+                if f.name.startswith("_"):
+                    shutil.copy2(f, out / f.name)
+                else:
+                    shutil.copy2(f, out / "logs" / f.name)
+        for f in sorted(s.glob("_*.json")):
+            shutil.copy2(f, out / f.name)
         trace_file = s / "trace.jsonl"
         if trace_file.exists():
             for line in trace_file.read_text(encoding="utf-8").splitlines():

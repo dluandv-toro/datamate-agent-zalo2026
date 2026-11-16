@@ -244,7 +244,8 @@ def test_setup_shop_qty_by_price_exception_fallback(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "qty_by_price failed" in out
     assert shop.view
-    assert (out_dir / "logs" / "_views_shop_x.json").exists()
+    assert (out_dir / "_views_shop_x.json").exists()
+    assert not (out_dir / "logs" / "_views_shop_x.json").exists()
     assert db.execute("SELECT count(*) FROM v_sales").fetchone()[0] == 40
     db.close()
 

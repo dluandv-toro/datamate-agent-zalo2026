@@ -425,6 +425,8 @@ def test_submission_merge_shards_and_cleanup(tmp_path):
     )
     (s0 / "logs" / "q_3.json").write_text('{"id": "q_3"}', encoding="utf-8")
     (s1 / "logs" / "q_1.json").write_text('{"id": "q_1"}', encoding="utf-8")
+    (s0 / "_views_b1.json").write_text('{"agree": 4}', encoding="utf-8")
+    (s1 / "logs" / "_debt_b2.json").write_text('{"agree": 2}', encoding="utf-8")
     (s0 / "trace.jsonl").write_text('{"id": "q_3"}\n', encoding="utf-8")
     (s1 / "trace.jsonl").write_text('{"id": "q_1"}\n', encoding="utf-8")
 
@@ -439,6 +441,10 @@ def test_submission_merge_shards_and_cleanup(tmp_path):
     assert rows[2] == {"id": "q_3", "type": "number", "answer": 42}
     assert (out_dir / "logs" / "q_1.json").exists()
     assert (out_dir / "logs" / "q_3.json").exists()
+    assert (out_dir / "_views_b1.json").exists()
+    assert (out_dir / "_debt_b2.json").exists()
+    assert not (out_dir / "logs" / "_views_b1.json").exists()
+    assert not (out_dir / "logs" / "_debt_b2.json").exists()
     assert len((out_dir / "trace.jsonl").read_text(encoding="utf-8").splitlines()) == 2
     assert not s0.exists() and not s1.exists()
     assert submission.check(out_dir / "submission.jsonl", q_path) == []
@@ -500,4 +506,27 @@ def test_pipeline_extract_thinking_and_btc_log_schema(tmp_path):
     assert log["thinking"] == ["reason x", "reason x"]
     assert log["code"] == ["SELECT SUM(x) FROM t", "SELECT SUM(x) FROM t"]
     assert log["output"] == [{"type": "number", "answer": 10}, {"type": "number", "answer": 10}]
+
+
+def test_predict_empty_shard_exits_cleanly_without_engine(tmp_path, monkeypatch):
+    import json
+    from src import predict
+
+    data_dir = tmp_path / "data"
+    out_dir = tmp_path / "out"
+    data_dir.mkdir()
+    (data_dir / "questions.jsonl").write_text(
+        json.dumps({"id": "q_1", "business_id": "shop_1", "as_of_date": "2026-05-01", "question": "Q?"}) + "\n",
+        encoding="utf-8",
+    )
+
+    def _boom(*args, **kwargs):
+        raise AssertionError("Engine should not initialize on an empty shard")
+
+    monkeypatch.setattr(predict, "Engine", _boom)
+    predict.main(["--data", str(data_dir), "--output", str(out_dir), "--model", "dummy", "--shard", "1/2"])
+
+    assert (out_dir / "submission.jsonl").read_text(encoding="utf-8") == ""
+    assert (out_dir / "trace.jsonl").read_text(encoding="utf-8") == ""
+    assert (out_dir / "logs").is_dir()
 

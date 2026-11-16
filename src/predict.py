@@ -157,6 +157,13 @@ def main(argv=None):
     a.output.mkdir(parents=True, exist_ok=True)
     (a.output / "logs").mkdir(parents=True, exist_ok=True)
     write_submission(a.output / "submission.jsonl", qs, {})
+    if not shops:
+        (a.output / "trace.jsonl").write_text("", encoding="utf-8")
+        print(
+            f"Shard {a.shard} has 0 shops assigned; skipping engine initialization.",
+            flush=True,
+        )
+        return
     print(
         f"Loaded {len(qs)} questions across {len(shops)} shops. Initializing pipeline...",
         flush=True,
@@ -170,7 +177,7 @@ def main(argv=None):
         return db, meta
 
     def load_all():
-        workers = min(len(shops), 4)
+        workers = max(1, min(len(shops), 4))
         with ThreadPoolExecutor(max_workers=workers) as ex:
             futures = {b: ex.submit(_load_one, b) for b in shops}
             return {b: futures[b].result() for b in shops}

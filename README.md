@@ -6,15 +6,18 @@ This repository contains the technical solution for the **DataMate track of Zalo
 
 ## 1. Model Manifest & Competition Compliance
 
-- **Foundation LLM**: `Qwen/Qwen3.5-9B`
+- **Foundation LLM**: `Qwen/Qwen3.5-9B` ([Hugging Face](https://huggingface.co/Qwen/Qwen3.5-9B))
   - **HF Revision**: `c202236235762e1c871ad0ccb60c8ee5ba337b9a` (`2026-03-02T00:51:43Z`)
   - **License**: `Apache-2.0`
   - **Parameter Count**: `9,653,104,368` (~9.65B `<= 15B` parameter limit, single LLM, no external API or internet calls, no separate embedding/reranker models)
   - **Precision & Runtime**: Native `bfloat16` weights and `bfloat16` KV cache (`TRITON_ATTN` backend, `max_num_seqs=96`) on `2 × NVIDIA RTX 5090 (32 GB VRAM each, 64 GB total), 512 GB RAM` (with automatic `fp8` fallback on 24 GB GPUs), `vllm==0.33.0` (`torch==2.14.0+cu130`, CUDA 13.0 >= 12.8 for Blackwell `sm_120`, `transformers==5.20.2`), `duckdb==2.0.0`, `pandas==2.2.3`
-  - **Manifest**: See [model_manifest.json](model_manifest.json) and [training_code/README.md](training_code/README.md).
+  - **Manifest**: See [model_manifest.json](model_manifest.json), [training_code/README.md](training_code/README.md), and [training_code/data_manifest.json](training_code/data_manifest.json).
 - **Offline Execution Guarantee**: Container runs with `HF_HUB_OFFLINE=1` and `TRANSFORMERS_OFFLINE=1` (`--network none`), reading input read-only from `/data` and writing `/result/submission.jsonl` and per-question JSON logs under `/result/logs/`.
 
-### 1.2. Schema Pruning
+### 1.2. Data, Few-Shot Bank & Training Declaration
+
+- **Model Training Status**: **No fine-tuning / SFT / LoRA weight training or synthetic training data generation was performed.** Inference runs directly on unmodified official `Qwen/Qwen3.5-9B` base weights packaged inside `/code/models/Qwen3.5-9B`.
+- **Training Few-Shot Bank (`assets/fewshot_bank.jsonl`)**: `1,711` verified DuckDB Text-to-SQL examples (SHA-256 `2844dcb5f67185a958d7701f491f71cfb8a7700ced59e9ee481e6163252f438e`) filtered strictly from the official `train` split (`3,000` raw questions across `30` businesses `biz_101`–`biz_130`), with `0` overlap with `public_test` or `private_test`. Never trained or tuned on test data or test answers. Full paths, byte sizes, and SHA-256 checksums are recorded in [training_code/data_manifest.json](training_code/data_manifest.json).
 
 ## 2. Architecture & Project Structure
 
@@ -30,7 +33,9 @@ This repository contains the technical solution for the **DataMate track of Zalo
 ├── assets/
 │   └── fewshot_bank.jsonl     # Verified training-set Text-to-SQL few-shot bank
 ├── models/                    # Local offline model weights (models/Qwen3.5-9B)
-├── training_code/             # Training status & reproducibility documentation
+├── training_code/             # Training status, data manifest (SHA-256) & reproducibility docs
+│   ├── README.md
+│   └── data_manifest.json
 ├── src/                       # Core inference pipeline, DuckDB sandbox, voting, submission CLI
 ├── tests/                     # Automated unit & regression test suite
 ├── Dockerfile                 # FROM vllm/vllm-openai:v0.33.0, WORKDIR /code, offline ENV

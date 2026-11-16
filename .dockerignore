@@ -20,3 +20,5 @@ result/
 *.tar
 *.tar.gz
 *.md5
+**/.cache/
+**/.gitattributes
