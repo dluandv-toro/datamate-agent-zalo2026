@@ -14,7 +14,7 @@ This repository contains the technical solution for the **DataMate track of Zalo
   - **Manifest**: See [model_manifest.json](model_manifest.json) and [training_code/README.md](training_code/README.md).
 - **Offline Execution Guarantee**: Container runs with `HF_HUB_OFFLINE=1` and `TRANSFORMERS_OFFLINE=1` (`--network none`), reading input read-only from `/data` and writing `/result/submission.jsonl` and per-question JSON logs under `/result/logs/`.
 
----
+### 1.2. Schema Pruning
 
 ## 2. Architecture & Project Structure
 
