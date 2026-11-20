@@ -6,7 +6,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from .ingest import load_business, sandbox_db
+from .ingest import cleanup_db, load_business, sandbox_db
 from .llm import Engine
 from .pipeline import Pipeline, load_questions, run_in_background
 from .submission import write_submission
@@ -172,15 +172,20 @@ def main(argv=None):
     # Ingest shops in parallel (up to 4 threads) while model engine initializes.
     # ThreadPoolExecutor is safe here because load_business is I/O-bound (file reads + DuckDB in-memory).
     def _load_one(b):
-        db, meta = load_business(a.data, b, canon=a.canon_names)
-        sandbox_db(db, b, meta=meta)
-        return db, meta
+        db, meta = None, None
+        try:
+            db, meta = load_business(a.data, b, canon=a.canon_names)
+            sandbox_db(db, b, meta=meta)
+            return db, meta
+        except Exception as e:
+            cleanup_db(db, meta)
+            print(f"[load error] {b}: {e}. Questions for this shop will abstain.", flush=True)
 
     def load_all():
         workers = max(1, min(len(shops), 4))
         with ThreadPoolExecutor(max_workers=workers) as ex:
             futures = {b: ex.submit(_load_one, b) for b in shops}
-            return {b: futures[b].result() for b in shops}
+            return {b: result for b in shops if (result := futures[b].result()) is not None}
 
     future = run_in_background(load_all)
     eng = Engine(
@@ -195,7 +200,7 @@ def main(argv=None):
     )
     loaded = future.result()
     print(
-        f"Loaded all {len(loaded)} shops into DuckDB. Starting pipeline inference...",
+        f"Loaded {len(loaded)}/{len(shops)} shops into DuckDB. Starting pipeline inference...",
         flush=True,
     )
 

@@ -197,7 +197,27 @@ def prepare(df, year=None):
 
 def union_key(name):
     """Monthly/yearly split tables share a base name once periods are removed."""
-    return re.sub(r"_+", "_", re.sub(r"(?:^|_)(?:t|thang|nam)?_?(?:0?[1-9]|1[0-2])?_?20\d{2}(?=_|$)|(?:^|_)(?:t|thang)_?(?:0?[1-9]|1[0-2])(?=_|$)", "_", name)).strip("_") or name
+    periods = (
+        r"(?:^|_)20\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?=_|$)"
+        r"|(?:^|_)(?:t|thang|nam)?_?(?:0?[1-9]|1[0-2])?_?20\d{2}(?=_|$)"
+        r"|(?:^|_)(?:t|thang)_?(?:0?[1-9]|1[0-2])(?=_|$)"
+    )
+    return re.sub(r"_+", "_", re.sub(periods, "_", name)).strip("_")
+
+
+def source_series(label):
+    """Use a shared key only when a period is present in the source label."""
+    normalized = norm(label)
+    base = union_key(normalized)
+    return (base != normalized, base if base != normalized else label)
+
+
+def available_name(base, used):
+    name, i = base, 2
+    while name in used:
+        name, i = f"{base}_{i}", i + 1
+    used.add(name)
+    return name
 
 
 def read_rows(f):
@@ -343,6 +363,9 @@ def load_business(root, business, canon=False):
         raise FileNotFoundError(folder)
     db = duckdb.connect(":memory:")
     tables = {}
+    groups = defaultdict(list)
+    calendar = root / "calendar.csv"
+    used = {"calendar"} if calendar.exists() else set()
     for f in sorted(folder.rglob("*")):
         if not f.is_file() or f.name.startswith("~$"):
             continue
@@ -351,46 +374,59 @@ def load_business(root, business, canon=False):
             if len(rows) < 2:
                 continue
             year = re.search(r"20\d{2}", str(sheet or "")) or re.search(r"20\d{2}", f.stem)
-            df = prepare(fix_header(rows), int(year.group()) if year else None)
+            df = fix_header(rows)
+            # Group on source columns before prepare adds optional derived columns.
+            columns = tuple(df.columns)
+            df = prepare(df, int(year.group()) if year else None)
             if df.empty:
                 continue
             if sheet is not None:
                 df["_sheet"] = sheet
-            name = norm(name) or "table"
-            base, i = name, 2
-            while name in tables:
-                name, i = f"{base}_{i}", i + 1
+            base = norm(name) or "table"
+            table = available_name(base, used)
             db.register("_src", df)
-            db.execute(f"CREATE TABLE {quote(name)} AS SELECT * FROM _src")
+            db.execute(f"CREATE TABLE {quote(table)} AS SELECT * FROM _src")
             db.unregister("_src")
-            tables[name] = f.name + (f"#{sheet}" if sheet else "")
+            tables[table] = f.name + (f"#{sheet}" if sheet else "")
+            member = sheet if sheet is not None else name if name != f.stem else ""
+            key = (f.parent, f.suffix.lower(), source_series(f.stem), source_series(member), columns)
+            groups[key].append((table, base))
     if not tables:
         raise ValueError(f"No usable tables: {folder}")
     if canon:
         canon_spellings(db, list(tables))
-    if (root / "calendar.csv").exists():
-        db.execute("CREATE TABLE calendar AS SELECT * FROM read_csv_auto(?, header=true)", [str(root / "calendar.csv")])
+    if calendar.exists():
+        db.execute("CREATE TABLE calendar AS SELECT * FROM read_csv_auto(?, header=true)", [str(calendar)])
         tables["calendar"] = "calendar.csv"
 
-    def cols(n):
-        return [(r[0], r[1]) for r in db.execute(f"DESCRIBE {quote(n)}").fetchall()]
-
-    groups = defaultdict(list)
-    for n in tables:
-        groups[tuple(c for c, _ in cols(n) if c != "_sheet")].append(n)
     hidden = set()
-    for names in groups.values():
-        if len(names) < 2:
+    view_info, fallback_views = [], {}
+    for members in groups.values():
+        if len(members) < 2:
             continue
-        view = union_key(names[0]) + "_all"
-        parts = [f"SELECT *, '{tables[n]}' AS _source FROM {quote(n)}" for n in names]
-        db.execute(f"CREATE VIEW {quote(view)} AS " + " UNION ALL BY NAME ".join(parts))
-        tables[view] = f"UNION of {len(names)} tables: " + ", ".join(tables[n] for n in names)
+        names = [table for table, _ in members]
+        base = members[0][1]
+        view = available_name((union_key(base) or base) + "_all", used)
+        sources = [tables[n] for n in names]
+        parts = []
+        for name, source in zip(names, sources):
+            literal = source.replace("'", "''")
+            parts.append(f"SELECT *, '{literal}' AS _source FROM {quote(name)}")
+        try:
+            db.execute(f"CREATE VIEW {quote(view)} AS " + " UNION ALL BY NAME ".join(parts))
+            view_info.append(profile(db, view, f"UNION of {len(names)} tables: " + ", ".join(sources)))
+        except duckdb.Error as e:
+            print(f"[view fallback] {business}: {view}, using source tables {', '.join(names)}: {e}", flush=True)
+            fallback_views[view] = names
+            continue
         hidden.update(names)
 
-    info = [profile(db, n, tables[n]) for n in tables if n not in hidden]
+    info = [profile(db, n, tables[n]) for n in tables if n not in hidden] + view_info
     readme = "\n\n".join(p.read_text(encoding="utf-8-sig") for p in sorted(folder.rglob("*.md")))
-    return db, {"tables": info, "readme": readme}
+    meta = {"tables": info, "readme": readme}
+    if fallback_views:
+        meta["fallback_views"] = fallback_views
+    return db, meta
 
 
 def entity_hits(db, meta, question, limit=12):
@@ -434,7 +470,12 @@ def entity_hits(db, meta, question, limit=12):
 
 def schema_text(meta):
     """Default schema text formatter (full fidelity up to 24,000 chars, adaptive compaction above)."""
-    return compact_schema_text(meta, max_chars=24000, max_distinct=25)
+    schema = compact_schema_text(meta, max_chars=24000, max_distinct=25)
+    if groups := meta.get("fallback_views"):
+        schema += "\n\nSOURCE TABLE GROUPS: Read every relevant table in a group when answering across periods."
+        for view, names in groups.items():
+            schema += f"\n{view} is unavailable. Use: " + ", ".join(map(quote, names))
+    return schema
 
 
 def sandbox_db(db, label="shop", meta=None, memory_limit="6GB"):
