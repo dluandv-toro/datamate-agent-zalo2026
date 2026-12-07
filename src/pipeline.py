@@ -435,10 +435,12 @@ class Pipeline:
             n_repair += n_rep
             per_q = (time.time() - tb) / max(1, len(todo))
             for q, (r, ans, conf), ts, ps, es, cs in zip(todo, self.decide(todo, preds, pools), texts, preds, errs, chats):
+                outputs = [pr for pr in ps if pr is not None]
+                if meta.get("fallback_views") and not outputs and any(es):
+                    r = {"type": "abstain"}
                 results[q["id"]] = r
                 thoughts = _extract_thinking(ts)
                 codes = [sql for t in ts if (sql := parse(t)[1])]
-                outputs = [pr for pr in ps if pr is not None]
                 rec = {
                     "id": q["id"],
                     "business_id": b,
